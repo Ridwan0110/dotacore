@@ -4,7 +4,7 @@
 
 ## Pre-execution Instructions
 
-Ignore `tests` directory on the project root or any test_*/pytest files.
+Ignore `tests` directory on the project root or any sort of test_*/pytest files.
 
 Verify a `.md` or `VARIABLES.md` file has been provided alongside the instruction. If not given, ask for a path where that file should be created.
 

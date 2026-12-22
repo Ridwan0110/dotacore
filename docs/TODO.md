@@ -1,3 +1,9 @@
+# **NOTE:** Migrating to GitHub Issues
+
+This file will be deleted soon
+
+---
+
 # Features to Add
 - [ ] Upload replays to cloud automatically. Start with **OpenCloud**
 - [ ] Add a monitoring mode that runs in the background to monitor a user for any games he may play to automatically backup the replay of
@@ -15,3 +21,4 @@
 
 # Repo Changes
 - [x] Automatically update version in `README.md` with each release.
+- [x] Move to GitHub Issues **(in progress)**.
