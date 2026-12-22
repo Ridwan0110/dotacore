@@ -20,6 +20,9 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `game.find` | `game` | `stable` | `find_game_installation`, `get_game_replays_directory` | No |
 | `game.compatibility` | `game` | `stable` | `read_steam_inf`, `check_game_compatibility` | Yes |
 | `game.copy_replay` | `game` | `stable` | `copy_replay_to_game` | Yes |
+| `watcher.engine` | `watcher` | `stable` | `create_watch_engine` | No |
+| `watcher.events` | `watcher` | `stable` | `get_console_log_path`, `create_log_watcher` | Yes |
+| `watcher.auto_accept` | `watcher` | `stable` | `accept_found_match`, `restore_previous_window_focus` | Yes |
 
 ## Frontend Coverage Matrix
 
@@ -35,6 +38,9 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `game.find` | `supported` |
 | `game.compatibility` | `supported` |
 | `game.copy_replay` | `supported` |
+| `watcher.engine` | `supported` |
+| `watcher.events` | `supported` |
+| `watcher.auto_accept` | `supported` |
 
 ## Capability Details
 
@@ -145,3 +151,36 @@ Copy a replay file into the local Dota 2 game/dota/replays directory.
 - **Runtime probe attached:** Yes
 - **Methods:**
   - `copy_replay_to_game(replay_file: Path, dota_path: Optional[Path] = None) -> Path` — Copy replay file to Dota 2's replays directory.
+
+### Domain: `watcher`
+
+#### `watcher.engine` — Shared Watch Loop Engine
+
+Run one or more non-blocking WatchTask instances on a shared monotonic schedule.
+
+- **Status:** `stable`
+- **Runtime probe attached:** No
+- **Methods:**
+  - `create_watch_engine(tasks: Optional[list[WatchTask]] = None, idle_sleep_cap: float = 0.25, on_error: Optional[Callable[[WatchTask, Exception], None]] = None) -> WatchEngine` — Create a reusable WatchEngine for cooperative background tasks.
+
+#### `watcher.events` — Dota 2 Console Log Watcher
+
+Locate and tail game/dota/console.log to emit matchmaking lifecycle events in real time.
+
+- **Status:** `stable`
+- **Runtime condition:** Requires Dota 2 launched with '-condebug' so game/dota/console.log is written.
+- **Runtime probe attached:** Yes
+- **Methods:**
+  - `get_console_log_path(dota_path: Optional[Path] = None) -> Path` — Resolve the expected Dota 2 console.log path (auto-discovers install when omitted).
+  - `create_log_watcher(log_path: Optional[Path] = None, start_at_end: bool = True) -> DotaLogWatcher` — Create a DotaLogWatcher bound to the specified or auto-discovered console.log.
+
+#### `watcher.auto_accept` — Auto-Accept Found Match
+
+Focus the Dota 2 window, verify foreground activation, press Enter, and optionally restore the previous window.
+
+- **Status:** `stable`
+- **Runtime condition:** Uses native Win32 ctypes on Windows, xdotool on Linux X11, and osascript on macOS.
+- **Runtime probe attached:** Yes
+- **Methods:**
+  - `accept_found_match(dry_run: bool = False) -> FocusPressResult` — Bring Dota 2 to the foreground and press Enter once focus is verified.
+  - `restore_previous_window_focus(handle: Optional[int], dry_run: bool = False) -> tuple[bool, str]` — Restore focus to a previously active window if it still exists.

@@ -31,6 +31,13 @@ Welcome to the **DotaCore** codebase. This guide provides AI agents and human de
 - Check `docs/Agent Instructions/` before running documentation or release-changelog tasks, as it contains task-specific playbooks.
 
 
+### 0.3. Mandatory Backend Capability Tracking (CRITICAL RULE)
+
+- **EVERY backend feature MUST be tracked as a capability**:
+  - Decorate every new public domain method on `backend.service.DotaCoreService` with `@capability(...)` from `backend.capabilities` (domain-grouped `<domain>.<action>` IDs; include runtime probes whenever availability depends on the local machine/OS/environment).
+  - Declare supported capability IDs for every frontend registered in `frontend.registry.register_ui(...)`.
+  - After adding, renaming, or removing any capability or frontend declaration, regenerate `docs/Backend Capabilities.md` with `python scripts/generate_capabilities.py` and verify `pytest tests/test_capabilities.py` passes.
+
 ## 1. Project Overview & Philosophy
 
 **DotaCore** is an interactive application and backend utility for Dota 2 players and analysts that:
@@ -57,7 +64,7 @@ dotacore/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml              # GitHub Actions matrix CI (Ubuntu, Windows, macOS across Python 3.11–3.15)
-├── dotacore.py                 # Application entry point; supports --ui {cli, ...}, --profile, --match
+├── dotacore.py                 # Application entry point; supports --ui, --profile, --match, --watch, --auto-accept-match
 ├── README.md                   # User-facing documentation and Dota 2 console instructions
 ├── requirements.txt            # Package dependencies (requests, zstandard for Python < 3.14)
 ├── requirements-dev.txt        # Development dependencies (pytest)
@@ -73,6 +80,9 @@ dotacore/
 │   ├── test_app.py             # CLI application flow integration tests (matches & profile search)
 │   ├── test_service.py         # DotaCoreService, WorkflowEngine, and backend independence checks
 │   ├── test_capabilities.py    # Capability metadata, runtime probes, frontend alignment, doc drift
+│   ├── test_log_watcher.py     # DotaLogParser, persistent-fd tailing, WatchEngine, MatchAutoAcceptTask
+│   ├── test_window_control.py  # Foreground safety gate, destroyed-window check, OS support probes
+│   ├── test_watch_cli.py       # CLI flag validation (--watch, --auto-accept-match, --restore-focus-on-match-accept)
 │   └── test_registry.py        # Plug-and-play UI registration and dispatch tests
 ├── scripts/
 │   └── generate_capabilities.py # Generates docs/Backend Capabilities.md or JSON manifest (--check/--json)
@@ -86,7 +96,11 @@ dotacore/
 │   ├── downloader.py           # Streaming chunk downloader, decompressor, and .dem header inspector
 │   ├── game_finder.py          # Cross-platform Steam / Dota 2 installation discovery and version check
 │   ├── interfaces.py           # BaseUI abstract interface for plug-and-play UI frontends
+│   ├── log_watcher.py          # Real-time console.log tailer (persistent fd) and lifecycle event parser
 │   ├── service.py              # Headless DotaCoreService API
+│   ├── watch_engine.py         # Single-threaded cooperative WatchTask scheduler (--watch loop)
+│   ├── watch_tasks.py          # Reusable WatchTask implementations (MatchAutoAcceptTask)
+│   ├── window_control.py       # Cross-platform Dota 2 focus + Enter + safe window-restore helpers
 │   ├── workflow.py             # Headless WorkflowEngine orchestrating BaseUI and DotaCoreService
 │   └── .constants_cache.json   # Auto-generated cache for hero and item ID-to-name definitions
 ├── frontend/                   # Frontend package (dependent on backend)
@@ -96,6 +110,7 @@ dotacore/
 │       ├── __init__.py
 │       ├── styles.py           # ANSI color styles and text painter
 │       ├── ui.py               # TerminalUI implementing BaseUI
+│       ├── watcher.py          # MatchWatchRunner wiring CLI watch flags into WatchEngine
 │       └── app.py              # CLIApp / DotaCoreApp runner
 └── dotacore/                   # Backward-compatibility shims forwarding to backend & frontend
 ```
@@ -110,6 +125,10 @@ dotacore/
   `DotaCoreService` provides a headless Python API for match inspection, player match history lookup, downloading, decompression, and game folder integration without requiring any terminal or UI. All public domain methods are annotated with `@capability(...)` and discoverable via `get_capabilities()`, `supports()`, and `export_capabilities_manifest()`.
 - **`backend/workflow.py`**:
   `WorkflowEngine` runs the interactive match workflow using an injected `BaseUI` implementation and `DotaCoreService`. Supports direct match lookup, CLI flag lookup (`--match`, `--profile`), and interactive profile pagination/selection.
+- **`backend/watch_engine.py` & `backend/watch_tasks.py`**:
+  `WatchEngine` provides the shared, single-threaded monotonic-deadline loop explicitly enabled by `--watch`. Individual features implement non-blocking `WatchTask` subclasses (starting with `MatchAutoAcceptTask`) so multiple background tasks can compose without blocking each other.
+- **`backend/log_watcher.py` & `backend/window_control.py`**:
+  `DotaLogWatcher` tails `<dota_install>/game/dota/console.log` (requiring `-condebug`) via a persistent file descriptor (`os.fstat(fd).st_size`) to avoid stale sizes on Windows. `window_control` handles native Win32 `ctypes` focus verification before sending `Enter`, safe previous-window restoration (verifying the window still exists), and Linux (`xdotool`) / macOS (`osascript`) adapters.
 - **`frontend/registry.py`**:
   Central UI plugin registry. Allows registering new frontends (e.g. `register_ui("web", WebApp, capabilities=..., ui_class=...)`), validating declared capabilities against backend specs, building a coverage matrix via `get_capability_matrix()`, and launching them dynamically via `launch_ui()`.
 - **`scripts/generate_capabilities.py`**:

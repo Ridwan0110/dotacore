@@ -41,6 +41,24 @@ python dotacore.py
 
 Type `q` or press `Ctrl+C` at any prompt to exit cleanly.
 
+### Watch Mode & Auto-Accept Match
+
+DotaCore stays single-run by default. Pass `--watch` to explicitly opt into the shared background monitoring loop (currently powering `--auto-accept-match`):
+
+1. In Steam, open **Library → Dota 2 → Properties → General → Launch Options** and add `-condebug` so Dota 2 writes `game/dota/console.log`.
+2. Start DotaCore in watch mode:
+
+```bash
+python dotacore.py --watch --auto-accept-match
+```
+
+Optional flags:
+- `--restore-focus-on-match-accept`: return focus to the previous window after match accept is confirmed (skips with a warning if that window was closed).
+- `--dry-run-auto-accept`: log intended focus/`Enter`/restore actions without changing focus or sending keys.
+- `--dota-log-path <path>`: override the `console.log` path (useful for custom installs or offline log-file testing).
+
+> **Note:** On Windows, auto-accept uses stdlib `ctypes` (no extra dependencies) and verifies Dota 2 is in the foreground before sending `Enter`. On Linux it uses `xdotool` (X11); on macOS it uses `osascript` (requires Accessibility permission).
+
 ## Running Tests
 
 To run the full unit and integration test suite:
