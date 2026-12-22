@@ -106,6 +106,11 @@ class DotaGameFinder:
         return dota_path / "game" / "dota" / "replays"
 
     @staticmethod
+    def get_console_log_path(dota_path: Path) -> Path:
+        """Return the expected Dota 2 console.log path under game/dota/console.log."""
+        return dota_path / "game" / "dota" / "console.log"
+
+    @staticmethod
     def read_steam_inf(dota_path: Path) -> dict[str, str]:
         """Read game/dota/steam.inf for ClientVersion and VersionDate."""
         inf_file = dota_path / "game" / "dota" / "steam.inf"

@@ -32,3 +32,11 @@ class DownloadError(DotaCoreError):
 
 class ParseTimeoutError(DotaCoreError):
     """Raised when waiting for OpenDota to parse a match exceeds the deadline."""
+
+
+class ConsoleLogNotFoundError(DotaCoreError):
+    """Raised when Dota 2's game/dota/console.log file cannot be found."""
+
+
+class WindowControlError(DotaCoreError):
+    """Raised when Dota 2 window detection, focus, or input automation fails."""

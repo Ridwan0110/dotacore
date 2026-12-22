@@ -209,6 +209,27 @@ def probe_dota_installation(service: Any) -> Tuple[bool, Optional[str]]:
     return False, "No local Dota 2 installation was found on this machine."
 
 
+def probe_console_log(service: Any) -> Tuple[bool, Optional[str]]:
+    """Runtime probe checking whether Dota 2's game/dota/console.log exists."""
+    dota_path = service.find_game_installation()
+    if dota_path is None:
+        return False, "No local Dota 2 installation was found on this machine."
+    log_path = service.get_console_log_path(dota_path)
+    if log_path.is_file():
+        return True, None
+    return (
+        False,
+        f"Console log not found at {log_path}. Add '-condebug' to Dota 2 Steam Launch Options.",
+    )
+
+
+def probe_auto_accept_platform(_service: Any) -> Tuple[bool, Optional[str]]:
+    """Runtime probe checking whether window focus/input automation is supported on this OS."""
+    from .window_control import check_auto_accept_support
+
+    return check_auto_accept_support()
+
+
 def _format_signature(func: Callable[..., Any]) -> str:
     """Format a method signature cleanly without the leading 'self' parameter or string quotes."""
     sig = inspect.signature(func)

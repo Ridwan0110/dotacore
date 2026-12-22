@@ -12,6 +12,8 @@ from .capabilities import (
     collect_capability_specs,
     export_manifest,
     is_zstd_available,
+    probe_auto_accept_platform,
+    probe_console_log,
     probe_dota_installation,
     probe_zstd_support,
     resolve_capabilities,
@@ -28,6 +30,7 @@ from .config import (
 )
 from .downloader import Downloader
 from .exceptions import (
+    ConsoleLogNotFoundError,
     DotaCoreError,
     DownloadError,
     MatchNotFoundError,
@@ -37,11 +40,22 @@ from .exceptions import (
     RateLimitExceededError,
     ReplayExpiredError,
     ReplayNotAvailableError,
+    WindowControlError,
 )
 from .game_finder import DotaGameFinder
 from .interfaces import BaseUI
+from .log_watcher import DotaLogParser, DotaLogWatcher, DotaMatchEvent, DotaMatchEventType
 from .models import MatchDetails, PlayerMatchSummary, PlayerScore, ReplaySource
 from .service import DotaCoreService
+from .watch_engine import WatchEngine, WatchTask
+from .watch_tasks import MatchAutoAcceptTask
+from .window_control import (
+    FocusPressResult,
+    check_auto_accept_support,
+    focus_dota_and_press_enter,
+    is_window_valid,
+    restore_window_focus,
+)
 from .workflow import WorkflowEngine
 
 __all__ = [
@@ -50,13 +64,20 @@ __all__ = [
     "CapabilityMethodInfo",
     "CapabilitySpec",
     "CapabilityStatus",
+    "ConsoleLogNotFoundError",
     "DEFAULT_REPLAY_DIR",
     "DEFAULT_USER_AGENT",
     "DotaCoreError",
     "DotaCoreService",
     "DotaGameFinder",
+    "DotaLogParser",
+    "DotaLogWatcher",
+    "DotaMatchEvent",
+    "DotaMatchEventType",
     "DownloadError",
     "Downloader",
+    "FocusPressResult",
+    "MatchAutoAcceptTask",
     "MatchDetails",
     "MatchNotFoundError",
     "NetworkError",
@@ -74,13 +95,22 @@ __all__ = [
     "ReplayNotAvailableError",
     "ReplaySource",
     "VALVE_EXPIRY_THRESHOLD_DAYS",
+    "WatchEngine",
+    "WatchTask",
+    "WindowControlError",
     "WorkflowEngine",
     "capability",
+    "check_auto_accept_support",
     "collect_capability_specs",
     "export_manifest",
+    "focus_dota_and_press_enter",
+    "is_window_valid",
     "is_zstd_available",
+    "probe_auto_accept_platform",
+    "probe_console_log",
     "probe_dota_installation",
     "probe_zstd_support",
     "resolve_capabilities",
+    "restore_window_focus",
     "verify_ui_hooks",
 ]

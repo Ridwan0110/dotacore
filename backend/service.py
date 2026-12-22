@@ -8,14 +8,20 @@ from .capabilities import (
     CapabilityInfo,
     capability,
     export_manifest,
+    probe_auto_accept_platform,
+    probe_console_log,
     probe_dota_installation,
     probe_zstd_support,
     resolve_capabilities,
 )
-from .config import DEFAULT_REPLAY_DIR
+from .config import DEFAULT_REPLAY_DIR, WATCH_IDLE_SLEEP_CAP_SECONDS
 from .downloader import Downloader
+from .exceptions import ConsoleLogNotFoundError
 from .game_finder import DotaGameFinder
+from .log_watcher import DotaLogWatcher
 from .models import MatchDetails, PlayerMatchSummary, ReplaySource
+from .watch_engine import WatchEngine, WatchTask
+from .window_control import FocusPressResult, focus_dota_and_press_enter, restore_window_focus
 
 
 class DotaCoreService:
@@ -199,6 +205,70 @@ class DotaCoreService:
     def copy_replay_to_game(self, replay_file: Path, dota_path: Optional[Path] = None) -> Path:
         """Copy replay file to Dota 2's replays directory."""
         return DotaGameFinder.copy_replay(replay_file, dota_path)
+
+    @capability(
+        "watcher.engine",
+        name="Shared Watch Loop Engine",
+        domain="watcher",
+        description="Run one or more non-blocking WatchTask instances on a shared monotonic schedule.",
+    )
+    def create_watch_engine(
+        self,
+        tasks: Optional[list[WatchTask]] = None,
+        *,
+        idle_sleep_cap: float = WATCH_IDLE_SLEEP_CAP_SECONDS,
+        on_error: Optional[Callable[[WatchTask, Exception], None]] = None,
+    ) -> WatchEngine:
+        """Create a reusable WatchEngine for cooperative background tasks."""
+        return WatchEngine(tasks=tasks, idle_sleep_cap=idle_sleep_cap, on_error=on_error)
+
+    @capability(
+        "watcher.events",
+        name="Dota 2 Console Log Watcher",
+        domain="watcher",
+        description="Locate and tail game/dota/console.log to emit matchmaking lifecycle events in real time.",
+        runtime_note="Requires Dota 2 launched with '-condebug' so game/dota/console.log is written.",
+        probe=probe_console_log,
+    )
+    def get_console_log_path(self, dota_path: Optional[Path] = None) -> Path:
+        """Resolve the expected Dota 2 console.log path (auto-discovers install when omitted)."""
+        if dota_path is None:
+            dota_path = self.find_game_installation()
+        if dota_path is None:
+            raise ConsoleLogNotFoundError("Dota 2 installation could not be found.")
+        return DotaGameFinder.get_console_log_path(dota_path)
+
+    @capability("watcher.events")
+    def create_log_watcher(
+        self,
+        log_path: Optional[Path] = None,
+        *,
+        start_at_end: bool = True,
+    ) -> DotaLogWatcher:
+        """Create a DotaLogWatcher bound to the specified or auto-discovered console.log."""
+        resolved = Path(log_path) if log_path is not None else self.get_console_log_path()
+        return DotaLogWatcher(resolved, start_at_end=start_at_end)
+
+    @capability(
+        "watcher.auto_accept",
+        name="Auto-Accept Found Match",
+        domain="watcher",
+        description="Focus the Dota 2 window, verify foreground activation, press Enter, and optionally restore the previous window.",
+        runtime_note="Uses native Win32 ctypes on Windows, xdotool on Linux X11, and osascript on macOS.",
+        probe=probe_auto_accept_platform,
+    )
+    def accept_found_match(self, dry_run: bool = False) -> FocusPressResult:
+        """Bring Dota 2 to the foreground and press Enter once focus is verified."""
+        return focus_dota_and_press_enter(dry_run=dry_run)
+
+    @capability("watcher.auto_accept")
+    def restore_previous_window_focus(
+        self,
+        handle: Optional[int],
+        dry_run: bool = False,
+    ) -> tuple[bool, str]:
+        """Restore focus to a previously active window if it still exists."""
+        return restore_window_focus(handle, dry_run=dry_run)
 
     def get_capabilities(self, check_runtime: bool = False) -> list[CapabilityInfo]:
         """Return resolved backend capabilities, optionally running local runtime probes."""
