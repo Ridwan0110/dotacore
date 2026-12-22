@@ -56,7 +56,7 @@ Welcome to the **DotaCore** codebase. This guide provides AI agents and human de
 dotacore/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml              # GitHub Actions matrix CI (Ubuntu, Windows, macOS across Python 3.8, 3.11)
+│       └── ci.yml              # GitHub Actions matrix CI (Ubuntu, Windows, macOS across Python 3.11–3.15)
 ├── main.py                     # Application entry point; supports --ui {cli, ...}, --profile, --match
 ├── README.md                   # User-facing documentation and Dota 2 console instructions
 ├── requirements.txt            # Package dependencies (requests, zstandard for Python < 3.14)

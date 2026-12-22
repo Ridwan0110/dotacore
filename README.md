@@ -1,6 +1,6 @@
 # DotaCore ⚔️
 [![CI Tests](https://github.com/Ridwan0110/dotacore/actions/workflows/ci.yml/badge.svg)](https://github.com/Ridwan0110/dotacore/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.8%2B-blue?logo=python)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue?logo=python)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green)](https://opensource.org/license/mit/)
 [![Version](https://img.shields.io/github/v/release/Ridwan0110/dotacore?include_prereleases&label=version&color=blue)](https://github.com/Ridwan0110/dotacore/releases) <!-- Included pre-release. TODO: After v1.0.0 release, disclude pre-releases. -->
 [![GitHub](https://img.shields.io/badge/source-GitHub-blue?logo=github)](https://github.com/Ridwan0110/dotacore)
@@ -23,7 +23,9 @@ A modern, interactive Python CLI utility to look up match scoreboards, download,
 
 ## Installation
 
-Ensure you have Python 3.8+ (recommended 3.11+) installed.
+Ensure you have Python 3.11+ installed.
+
+> **Note:** Modern Dota 2 replays use Zstandard (`zstd`) compression (even though Valve keeps the `.dem.bz2` filename). Python 3.14+ includes `compression.zstd` in the standard library; on Python 3.11–3.13, `requirements.txt` automatically installs the `zstandard` package.
 
 ```bash
 pip install -r requirements.txt
