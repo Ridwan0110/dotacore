@@ -20,6 +20,7 @@ from .capabilities import (
     verify_ui_hooks,
 )
 from .config import (
+    APP_VERSION,
     DEFAULT_REPLAY_DIR,
     DEFAULT_USER_AGENT,
     OPENDOTA_BASE_URL,
@@ -58,7 +59,10 @@ from .window_control import (
 )
 from .workflow import WorkflowEngine
 
+__version__ = APP_VERSION
+
 __all__ = [
+    "APP_VERSION",
     "BaseUI",
     "CapabilityInfo",
     "CapabilityMethodInfo",
@@ -99,6 +103,7 @@ __all__ = [
     "WatchTask",
     "WindowControlError",
     "WorkflowEngine",
+    "__version__",
     "capability",
     "check_auto_accept_support",
     "collect_capability_specs",

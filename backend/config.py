@@ -1,7 +1,8 @@
 from pathlib import Path
 
+APP_VERSION = "0.3.0"
 OPENDOTA_BASE_URL = "https://api.opendota.com/api"
-DEFAULT_USER_AGENT = "DotaCore/2.0 (Interactive CLI)"
+DEFAULT_USER_AGENT = f"DotaCore/{APP_VERSION} (Interactive CLI)"
 REQUEST_TIMEOUT_SECONDS = 25
 PARSE_POLL_INTERVAL_SECONDS = 3
 PARSE_POLL_TIMEOUT_SECONDS = 180
