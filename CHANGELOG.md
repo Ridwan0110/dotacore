@@ -1,3 +1,27 @@
+## Version: v0.3.0
+
+Release v0.3.0 introduces automated backend capability tracking with runtime probes, a reusable `--watch` background loop engine with Dota 2 `--auto-accept-match` support, updated Python 3.11–3.15 support, and the `dotacore.py` entry point rename.
+
+## Added
+- Declarative backend capability registry with `@capability` annotations, local runtime probes (Zstd, Dota 2 install, console log, OS automation), and JSON manifest export (feature)
+- Frontend capability declarations, `BaseUI` hook verification, and coverage matrix in `frontend.registry` (feature)
+- Automated documentation and manifest generator in `scripts/generate_capabilities.py` populating `docs/Backend Capabilities.md` with `--check` and `--json` modes (feature)
+- Reusable single-threaded `WatchEngine` and `WatchTask` scheduler activated explicitly via `--watch` (feature)
+- Real-time Dota 2 `console.log` watcher using a persistent file descriptor (`os.fstat`) and matchmaking lifecycle event parser including custom lobby launch handling (feature)
+- Cross-platform window control and `--auto-accept-match` task with foreground verification before pressing Enter, bounded retries, `--restore-focus-on-match-accept` (with destroyed-window check), `--dry-run-auto-accept`, and `--dota-log-path` (feature)
+- Automated contract and unit tests covering capabilities, log watching, watch engine scheduling, window control safety, and watch CLI flags (improvement)
+- Single source-of-truth `APP_VERSION` (`0.3.0`) exported from `backend` and reused by `DEFAULT_USER_AGENT` (improvement)
+
+## Changed
+- Renamed application entry point from `main.py` to `dotacore.py` (improvement)
+- Updated CI test matrix and README Python badge to target Python 3.11–3.15 with a note explaining `zstandard` for Python 3.11–3.13 (improvement)
+- Replaced hardcoded `DotaCore/2.0` user agent with `APP_VERSION` (improvement)
+- Switched README version badge to a dynamic GitHub Releases badge (misc)
+- Updated `AGENTS.md`, `README.md`, and `docs/Agent Instructions/update_features.md` with mandatory capability tracking and watch-mode documentation (misc)
+
+## Removed
+- Python 3.8 from the GitHub Actions CI test matrix (improvement)
+
 ## Version: v0.2.0
 
 Release v0.2.0 introduces player profile match history lookup, dedicated CLI navigation flags, cleanup of legacy compatibility packages, and expanded test coverage.
