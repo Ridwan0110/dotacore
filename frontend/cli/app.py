@@ -12,6 +12,21 @@ from .ui import TerminalUI
 class CLIApp:
     """CLI application controller for DotaCore."""
 
+    capabilities = frozenset(
+        {
+            "matches.fetch",
+            "players.history",
+            "replays.resolve",
+            "replays.parse",
+            "replays.download",
+            "replays.decompress",
+            "replays.inspect",
+            "game.find",
+            "game.compatibility",
+            "game.copy_replay",
+        }
+    )
+
     def __init__(
         self,
         api_key: Optional[str] = None,
