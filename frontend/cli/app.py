@@ -24,6 +24,9 @@ class CLIApp:
             "game.find",
             "game.compatibility",
             "game.copy_replay",
+            "watcher.engine",
+            "watcher.events",
+            "watcher.auto_accept",
         }
     )
 
