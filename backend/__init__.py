@@ -3,6 +3,20 @@
 from __future__ import annotations
 
 from .api import OpenDotaClient
+from .capabilities import (
+    CapabilityInfo,
+    CapabilityMethodInfo,
+    CapabilitySpec,
+    CapabilityStatus,
+    capability,
+    collect_capability_specs,
+    export_manifest,
+    is_zstd_available,
+    probe_dota_installation,
+    probe_zstd_support,
+    resolve_capabilities,
+    verify_ui_hooks,
+)
 from .config import (
     DEFAULT_REPLAY_DIR,
     DEFAULT_USER_AGENT,
@@ -32,6 +46,10 @@ from .workflow import WorkflowEngine
 
 __all__ = [
     "BaseUI",
+    "CapabilityInfo",
+    "CapabilityMethodInfo",
+    "CapabilitySpec",
+    "CapabilityStatus",
     "DEFAULT_REPLAY_DIR",
     "DEFAULT_USER_AGENT",
     "DotaCoreError",
@@ -57,4 +75,12 @@ __all__ = [
     "ReplaySource",
     "VALVE_EXPIRY_THRESHOLD_DAYS",
     "WorkflowEngine",
+    "capability",
+    "collect_capability_specs",
+    "export_manifest",
+    "is_zstd_available",
+    "probe_dota_installation",
+    "probe_zstd_support",
+    "resolve_capabilities",
+    "verify_ui_hooks",
 ]
