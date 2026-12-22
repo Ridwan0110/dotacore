@@ -4,6 +4,33 @@ Welcome to the **DotaCore** codebase. This guide provides AI agents and human de
 
 ---
 
+## 0. Guidelines for AI Agents
+
+### 0.1. Git & Version Control Protocol (CRITICAL RULES)
+
+1. **NO Autonomous Commits — Explicit User Request Only**:
+   - AI agents must **NEVER** create git commits on their own initiative.
+   - Do NOT commit after making a change unless the user explicitly tells you to do so (e.g., *"commit your changes"*, *"use a commit for each logical change"*).
+   - If unprompted, leave changes in the working tree or staged and report back to the user for review.
+2. **Atomic Commits — One Commit per Logical Change**:
+   - When the user instructs you to commit, strictly follow: **one commit for one logical change**.
+   - Never combine unrelated features, bug fixes, or test additions into a single monolithic commit.
+   - Keep commit messages short, concise, and structured with Conventional Commits syntax:
+     - `feat: ...`
+     - `fix: ...`
+     - `test: ...`
+     - `docs: ...`
+3. **STRICT PROHIBITION: NEVER Push to Remote / Origin**:
+   - Under **NO circumstances** should an AI agent ever execute `git push` or push commits/branches to GitHub or any remote repository.
+   - Remote pushes, branch management, pull requests, and merges are strictly the user's prerogative.
+
+### 0.2. Keeping `AGENTS.md` & Docs Up to Date (REMINDER)
+
+- **Update `AGENTS.md` whenever applicable on new changes**: If your work adds, removes, renames, or significantly alters files, CLI flags, configuration keys, environment variables, API endpoints, state schema, Docker behavior, or test/development workflows, update the relevant sections of `AGENTS.md` in the same task (or ask/report if out of scope).
+- Keep `docs/VARIABLES.md` synchronized with any config or environment variable changes by following `docs/Agent Instructions/update_variables.md`.
+- Check `docs/Agent Instructions/` before running documentation or release-changelog tasks, as it contains task-specific playbooks.
+
+
 ## 1. Project Overview & Philosophy
 
 **DotaCore** is an interactive application and backend utility for Dota 2 players and analysts that:
@@ -45,9 +72,13 @@ dotacore/
 │   ├── test_game_finder.py     # Steam library detection & version compatibility
 │   ├── test_app.py             # CLI application flow integration tests (matches & profile search)
 │   ├── test_service.py         # DotaCoreService, WorkflowEngine, and backend independence checks
+│   ├── test_capabilities.py    # Capability metadata, runtime probes, frontend alignment, doc drift
 │   └── test_registry.py        # Plug-and-play UI registration and dispatch tests
+├── scripts/
+│   └── generate_capabilities.py # Generates docs/Backend Capabilities.md or JSON manifest (--check/--json)
 ├── backend/                    # Independent backend package (zero frontend dependencies)
-│   ├── __init__.py             # Exports models, services, exceptions, downloader, game-finder
+│   ├── __init__.py             # Exports models, services, capabilities, exceptions, downloader, game-finder
+│   ├── capabilities.py         # @capability decorator, CapabilitySpec/Info, runtime probes, UI hook checks
 │   ├── config.py               # Constants, timeouts, URLs, and default paths
 │   ├── exceptions.py           # Domain exception hierarchy (DotaCoreError, ProfileNotFoundError, etc.)
 │   ├── models.py               # Dataclasses: MatchDetails, PlayerMatchSummary, PlayerScore, ReplaySource
@@ -71,14 +102,18 @@ dotacore/
 
 ### Detailed Module Descriptions
 
+- **`backend/capabilities.py`**:
+  Defines domain-grouped capability metadata (`@capability`), `CapabilitySpec`, `CapabilityInfo`, `CapabilityStatus`, built-in local runtime probes (`probe_zstd_support`, `probe_dota_installation`), manifest export, and `BaseUI` hook verification.
 - **`backend/interfaces.py`**:
   Defines `BaseUI`, the contract that all UI implementations must fulfill to plug into `WorkflowEngine`. Includes methods for match card, scoreboard, profile matches display, and match selection prompt.
 - **`backend/service.py`**:
-  `DotaCoreService` provides a headless Python API for match inspection, player match history lookup, downloading, decompression, and game folder integration without requiring any terminal or UI.
+  `DotaCoreService` provides a headless Python API for match inspection, player match history lookup, downloading, decompression, and game folder integration without requiring any terminal or UI. All public domain methods are annotated with `@capability(...)` and discoverable via `get_capabilities()`, `supports()`, and `export_capabilities_manifest()`.
 - **`backend/workflow.py`**:
   `WorkflowEngine` runs the interactive match workflow using an injected `BaseUI` implementation and `DotaCoreService`. Supports direct match lookup, CLI flag lookup (`--match`, `--profile`), and interactive profile pagination/selection.
 - **`frontend/registry.py`**:
-  Central UI plugin registry. Allows registering new frontends (e.g. `register_ui("web", WebApp)`) and launching them dynamically via `launch_ui()`.
+  Central UI plugin registry. Allows registering new frontends (e.g. `register_ui("web", WebApp, capabilities=..., ui_class=...)`), validating declared capabilities against backend specs, building a coverage matrix via `get_capability_matrix()`, and launching them dynamically via `launch_ui()`.
+- **`scripts/generate_capabilities.py`**:
+  Generates `docs/Backend Capabilities.md` from live backend annotations and frontend registrations. Supports `--check` (drift verification, enforced by `tests/test_capabilities.py`) and `--json` / `--check-runtime` (machine-readable manifest export).
 - **`frontend/cli/ui.py`**:
   `TerminalUI` implements `BaseUI` for rich ANSI terminal rendering, player tables, profile match summaries, progress bars, and input prompts.
 - **`frontend/cli/app.py`**:
