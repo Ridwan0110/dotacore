@@ -57,7 +57,7 @@ dotacore/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml              # GitHub Actions matrix CI (Ubuntu, Windows, macOS across Python 3.11–3.15)
-├── main.py                     # Application entry point; supports --ui {cli, ...}, --profile, --match
+├── dotacore.py                 # Application entry point; supports --ui {cli, ...}, --profile, --match
 ├── README.md                   # User-facing documentation and Dota 2 console instructions
 ├── requirements.txt            # Package dependencies (requests, zstandard for Python < 3.14)
 ├── requirements-dev.txt        # Development dependencies (pytest)

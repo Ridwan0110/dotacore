@@ -36,7 +36,7 @@ pip install -r requirements.txt
 Simply run:
 
 ```bash
-python main.py
+python dotacore.py
 ```
 
 Type `q` or press `Ctrl+C` at any prompt to exit cleanly.
