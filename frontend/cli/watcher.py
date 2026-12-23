@@ -155,7 +155,7 @@ class MatchWatchRunner:
         if not tasks:
             self.ui.print_warning(
                 "Watch mode started with no tasks enabled. "
-                "Pass a watch-capable flag (e.g., --auto-accept-match, --archive-matches)."
+                "Pass a watch-capable flag (e.g., --auto-accept-match) or run `archive -p <profile_id> --watch`."
             )
             return 1
 

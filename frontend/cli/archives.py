@@ -1,4 +1,4 @@
-"""CLI handlers for the `dotacore archives` subcommand group."""
+"""CLI handlers for the `dotacore archive` subcommand group."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from .ui import TerminalUI
 
 
 class ArchivesCLI:
-    """Executes `archives list|check|repair|copy` commands cleanly."""
+    """Executes `archive list|check|repair|copy` commands cleanly."""
 
     def __init__(
         self,
@@ -145,7 +145,7 @@ class ArchivesCLI:
             self.ui.print_error(
                 f"[{issue.issue}] Match {issue.match_id}: {issue.detail} ({issue.path})"
             )
-        self.ui.print_info("Run `python dotacore.py archives repair` to attempt automatic fixes.")
+        self.ui.print_info("Run `python dotacore.py archive repair` to attempt automatic fixes.")
         return 1
 
     def repair_command(self, *, auto_parse: bool = True, as_json: bool = False) -> int:

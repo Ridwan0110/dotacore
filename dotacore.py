@@ -35,14 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  python dotacore.py -m https://www.dotabuff.com/matches/9032315904 --expanded-scoreboard --download-replay\n"
             "  python dotacore.py -m 9032315904 --download-replay -o ./my_replays --keep-archive\n"
             "  python dotacore.py -p 86745124 --limit 10 --offset 0\n"
-            "  python dotacore.py --watch --auto-accept-match\n"
-            "  python dotacore.py --watch --archive-matches -p 86745124\n"
-            "  python dotacore.py --watch --auto-accept-match --archive-matches -p 86745124 --archive-interval 6\n"
-            "  python dotacore.py archives list\n"
-            "  python dotacore.py archives check --json\n"
-            "  python dotacore.py archives repair\n"
-            "  python dotacore.py archives copy --match-id 9032315904\n"
-            "  python dotacore.py archives copy --all"
+            "  python dotacore.py --watch --auto-accept-match"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -102,7 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
     match_group.add_argument(
         "--no-parse",
         action="store_true",
-        help="Do not request/wait for an OpenDota parse job if replay info is missing (requires --download-replay or --archive-matches)",
+        help="Do not request/wait for an OpenDota parse job if replay info is missing (requires --download-replay)",
     )
     match_group.add_argument(
         "--force",
@@ -126,7 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         type=int,
         default=None,
-        help="Number of recent matches to show or scan for --profile / --archive-matches (default: 10)",
+        help="Number of recent matches to show for --profile (default: 10)",
     )
     profile_group.add_argument(
         "--offset",
@@ -140,7 +133,7 @@ def build_parser() -> argparse.ArgumentParser:
     watch_group.add_argument(
         "--watch",
         action="store_true",
-        help="Enable continuous watch loop mode for background tasks (required by --auto-accept-match and --archive-matches)",
+        help="Enable continuous watch loop mode for background tasks (required by --auto-accept-match)",
     )
     watch_group.add_argument(
         "--auto-accept-match",
@@ -164,25 +157,6 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Custom path to Dota 2 game/dota/console.log (useful for custom installs or offline testing)",
     )
-    watch_group.add_argument(
-        "--archive-matches",
-        action="store_true",
-        help="Periodically archive compressed replays for --profile into <archive-dir>/<profile_id>/<match_id>/ (requires --watch and --profile)",
-    )
-    watch_group.add_argument(
-        "--archive-interval",
-        metavar="HOURS",
-        type=float,
-        default=None,
-        help=f"Hours between archive checks for --archive-matches (default: {ARCHIVE_INTERVAL_HOURS_DEFAULT:g})",
-    )
-    watch_group.add_argument(
-        "--archive-dir",
-        metavar="DIR",
-        type=str,
-        default=None,
-        help="Root directory for archived replays and downloads.json (default: ./replays; used by --archive-matches and --download-replay)",
-    )
 
     subparsers = parser.add_subparsers(
         dest="command",
@@ -190,8 +164,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="COMMAND",
     )
 
-    archives_dir_parent = argparse.ArgumentParser(add_help=False)
-    archives_dir_parent.add_argument(
+    archive_dir_parent = argparse.ArgumentParser(add_help=False)
+    archive_dir_parent.add_argument(
         "--archive-dir",
         metavar="DIR",
         type=str,
@@ -199,21 +173,72 @@ def build_parser() -> argparse.ArgumentParser:
         help="Root directory for archived replays and downloads.json (default: ./replays)",
     )
 
-    archives_parser = subparsers.add_parser(
-        "archives",
-        parents=[archives_dir_parent],
-        help="Manage locally archived replays indexed in downloads.json",
-        description="Inspect, verify, repair, and copy locally archived replays.",
+    archive_parser = subparsers.add_parser(
+        "archive",
+        parents=[archive_dir_parent],
+        help="Archive profile replays or manage locally archived replays",
+        description=(
+            "Start background replay archiving with `-p <id> --watch`, "
+            "or manage locally archived replays via list/check/repair/copy."
+        ),
+        epilog=(
+            "Examples:\n"
+            "  python dotacore.py archive -p 86745124 --watch\n"
+            "  python dotacore.py archive -p 86745124 --watch --archive-interval 6 --limit 15\n"
+            "  python dotacore.py archive list\n"
+            "  python dotacore.py archive ls --profile 86745124\n"
+            "  python dotacore.py archive check --json\n"
+            "  python dotacore.py archive repair\n"
+            "  python dotacore.py archive copy --match-id 9032315904\n"
+            "  python dotacore.py archive copy --all"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    archives_subparsers = archives_parser.add_subparsers(
-        dest="archives_command",
-        title="archives commands",
+    archive_watch_group = archive_parser.add_argument_group("archiving mode")
+    archive_watch_group.add_argument(
+        "--profile",
+        "-p",
+        dest="profile_id",
+        metavar="ID_OR_URL",
+        type=str,
+        default=None,
+        help="Player Profile ID, Steam64 ID, or URL to monitor and archive",
+    )
+    archive_watch_group.add_argument(
+        "--watch",
+        action="store_true",
+        help="Enable continuous watch loop mode to archive replays at startup and on interval (requires --profile)",
+    )
+    archive_watch_group.add_argument(
+        "--archive-interval",
+        metavar="HOURS",
+        type=float,
+        default=None,
+        help=f"Hours between archive checks (default: {ARCHIVE_INTERVAL_HOURS_DEFAULT:g}; requires --watch)",
+    )
+    archive_watch_group.add_argument(
+        "--limit",
+        metavar="N",
+        type=int,
+        default=None,
+        help=f"Number of recent matches to scan per cycle (default: {ARCHIVE_MATCH_LIMIT_DEFAULT}; requires --watch)",
+    )
+    archive_watch_group.add_argument(
+        "--no-parse",
+        action="store_true",
+        help="Do not request/wait for an OpenDota parse job if replay info is missing (requires --watch)",
+    )
+
+    archive_subparsers = archive_parser.add_subparsers(
+        dest="archive_command",
+        title="archive commands",
         metavar="ACTION",
     )
 
-    list_parser = archives_subparsers.add_parser(
+    list_parser = archive_subparsers.add_parser(
         "list",
-        parents=[archives_dir_parent],
+        aliases=["ls"],
+        parents=[archive_dir_parent],
         help="List all archived replays and their metadata",
         description="List archived replays stored in downloads.json.",
     )
@@ -223,7 +248,7 @@ def build_parser() -> argparse.ArgumentParser:
         dest="profile_id",
         metavar="ID_OR_URL",
         type=str,
-        default=None,
+        default=argparse.SUPPRESS,
         help="Filter archived replays by player Profile ID, Steam64 ID, or URL",
     )
     list_parser.add_argument(
@@ -232,9 +257,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print output as machine-readable JSON",
     )
 
-    check_parser = archives_subparsers.add_parser(
+    check_parser = archive_subparsers.add_parser(
         "check",
-        parents=[archives_dir_parent],
+        parents=[archive_dir_parent],
         help="Verify archived replays against files on disk",
         description="Check whether every recorded replay still exists and is intact on disk.",
     )
@@ -244,15 +269,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print output as machine-readable JSON",
     )
 
-    repair_parser = archives_subparsers.add_parser(
+    repair_parser = archive_subparsers.add_parser(
         "repair",
-        parents=[archives_dir_parent],
+        parents=[archive_dir_parent],
         help="Repair missing, empty, mismatched, or untracked archive entries",
         description="Run integrity check internally and attempt to fix detected archive issues.",
     )
     repair_parser.add_argument(
         "--no-parse",
         action="store_true",
+        default=argparse.SUPPRESS,
         help="Do not request/wait for an OpenDota parse job when re-downloading missing replays",
     )
     repair_parser.add_argument(
@@ -261,9 +287,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print output as machine-readable JSON",
     )
 
-    copy_parser = archives_subparsers.add_parser(
+    copy_parser = archive_subparsers.add_parser(
         "copy",
-        parents=[archives_dir_parent],
+        parents=[archive_dir_parent],
         help="Copy archived replay(s) into Dota 2's replays folder",
         description="Copy or decompress one or all archived replays without modifying the archive store.",
     )
@@ -323,9 +349,10 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
         parser.error("--match-id and --profile cannot be used together.")
     if args.match_id is not None and args.watch:
         parser.error("--match-id and --watch cannot be used together.")
-    if args.profile_id is not None and args.watch and not args.archive_matches:
+    if args.profile_id is not None and args.watch:
         parser.error(
-            "--profile can only be used with --watch when --archive-matches is enabled."
+            "--profile cannot be used with top-level --watch. "
+            "Use: python dotacore.py archive -p <profile_id> --watch"
         )
 
     if args.expanded_scoreboard and args.match_id is None:
@@ -338,14 +365,12 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
         ("--dota-path", args.dota_path is not None),
         ("--keep-archive", bool(args.keep_archive)),
         ("--no-decompress", bool(args.no_decompress)),
+        ("--no-parse", bool(args.no_parse)),
         ("--force", bool(args.force)),
     )
     for flag, is_set in download_only_flags:
         if is_set and not args.download_replay:
             parser.error(f"{flag} requires --download-replay.")
-
-    if args.no_parse and not (args.download_replay or args.archive_matches):
-        parser.error("--no-parse requires --download-replay or --archive-matches.")
 
     if args.keep_archive and args.no_decompress:
         parser.error("--keep-archive cannot be used with --no-decompress.")
@@ -376,21 +401,6 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     if args.dota_log_path is not None and not args.watch:
         parser.error("--dota-log-path requires --watch.")
 
-    if args.archive_matches and not args.watch:
-        parser.error(
-            "--archive-matches requires --watch to run the monitoring loop. "
-            "Run: python dotacore.py --watch --archive-matches -p <profile_id>"
-        )
-    if args.archive_matches and args.profile_id is None:
-        parser.error("--archive-matches requires --profile.")
-    if args.archive_interval is not None:
-        if not args.archive_matches:
-            parser.error("--archive-interval requires --archive-matches.")
-        if args.archive_interval <= 0:
-            parser.error("--archive-interval must be greater than 0.")
-    if args.archive_dir is not None and not (args.archive_matches or args.download_replay):
-        parser.error("--archive-dir requires --archive-matches or --download-replay.")
-
 
 def _validate_top_level_not_mixed_with_subcommand(
     parser: argparse.ArgumentParser,
@@ -416,10 +426,10 @@ def _validate_top_level_not_mixed_with_subcommand(
         )
 
 
-def _get_archives_parser(parser: argparse.ArgumentParser) -> Optional[argparse.ArgumentParser]:
+def _get_archive_parser(parser: argparse.ArgumentParser) -> Optional[argparse.ArgumentParser]:
     for action in parser._actions:
         if isinstance(action, argparse._SubParsersAction):
-            return action.choices.get("archives")
+            return action.choices.get("archive")
     return None
 
 
@@ -431,37 +441,113 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     api_key = os.environ.get("OPENDOTA_API_KEY")
 
-    if getattr(args, "command", None) == "archives":
-        archives_action = getattr(args, "archives_command", None)
-        if archives_action is None:
-            archives_parser = _get_archives_parser(parser)
-            if archives_parser is not None:
-                archives_parser.print_help()
-            else:
-                parser.print_help()
-            return 0
+    if getattr(args, "command", None) == "archive":
+        archive_action = getattr(args, "archive_command", None)
+        archive_dir_val = getattr(args, "archive_dir", None)
+        archive_dir_path = Path(archive_dir_val) if archive_dir_val else None
+
+        if archive_action is None:
+            has_watch = bool(getattr(args, "watch", False))
+            profile_val = getattr(args, "profile_id", None)
+            interval_val = getattr(args, "archive_interval", None)
+            limit_val = getattr(args, "limit", None)
+            no_parse_val = bool(getattr(args, "no_parse", False))
+
+            has_any_archive_arg = any(
+                (
+                    has_watch,
+                    profile_val is not None,
+                    interval_val is not None,
+                    limit_val is not None,
+                    no_parse_val,
+                    archive_dir_path is not None,
+                )
+            )
+            if not has_any_archive_arg:
+                archive_parser = _get_archive_parser(parser)
+                if archive_parser is not None:
+                    archive_parser.print_help()
+                else:
+                    parser.print_help()
+                return 0
+
+            if profile_val is not None and not has_watch:
+                parser.error(
+                    "--profile requires --watch to start archiving. "
+                    "Run: python dotacore.py archive -p <profile_id> --watch"
+                )
+            if has_watch and profile_val is None:
+                parser.error(
+                    "--watch requires --profile to start archiving. "
+                    "Run: python dotacore.py archive -p <profile_id> --watch"
+                )
+            if interval_val is not None:
+                if not has_watch:
+                    parser.error("--archive-interval requires --watch and --profile.")
+                if interval_val <= 0:
+                    parser.error("--archive-interval must be greater than 0.")
+            if limit_val is not None:
+                if not has_watch:
+                    parser.error("--limit requires --watch and --profile.")
+                if limit_val < 1:
+                    parser.error("--limit must be at least 1.")
+            if no_parse_val and not has_watch:
+                parser.error("--no-parse requires --watch and --profile.")
+            if archive_dir_path is not None and not has_watch:
+                parser.error("--archive-dir requires an archive action or --profile --watch.")
+
+            ui = TerminalUI()
+            service = DotaCoreService(api_key=api_key)
+            runner = MatchWatchRunner(
+                ui=ui,
+                service=service,
+                archive_matches=True,
+                profile_id=profile_val,
+                archive_dir=archive_dir_path,
+                archive_interval_hours=(
+                    interval_val if interval_val is not None else ARCHIVE_INTERVAL_HOURS_DEFAULT
+                ),
+                archive_limit=(
+                    limit_val if limit_val is not None else ARCHIVE_MATCH_LIMIT_DEFAULT
+                ),
+                auto_decompress=False,
+                keep_archive=False,
+                auto_parse=not no_parse_val,
+            )
+            return runner.run()
+
+        # Guard watch-only flags when a leaf action (list/check/repair/copy) is selected.
+        if getattr(args, "watch", False):
+            parser.error(f"--watch cannot be used with 'archive {archive_action}'.")
+        if getattr(args, "archive_interval", None) is not None:
+            parser.error(f"--archive-interval cannot be used with 'archive {archive_action}'.")
+        if getattr(args, "limit", None) is not None:
+            parser.error(f"--limit cannot be used with 'archive {archive_action}'.")
+        if archive_action not in ("list", "ls") and getattr(args, "profile_id", None) is not None:
+            parser.error(f"--profile cannot be used with 'archive {archive_action}'.")
+        if archive_action != "repair" and getattr(args, "no_parse", False):
+            parser.error(f"--no-parse cannot be used with 'archive {archive_action}'.")
 
         ui = TerminalUI()
         service = DotaCoreService(api_key=api_key)
-        archive_dir_val = getattr(args, "archive_dir", None)
         archives_cli = ArchivesCLI(
             ui=ui,
             service=service,
-            archive_dir=Path(archive_dir_val) if archive_dir_val else None,
+            archive_dir=archive_dir_path,
         )
-        if archives_action == "list":
+        if archive_action in ("list", "ls"):
             return archives_cli.list_command(
-                profile_id=args.profile_id,
+                profile_id=getattr(args, "profile_id", None),
                 as_json=args.json,
             )
-        if archives_action == "check":
+        if archive_action == "check":
             return archives_cli.check_command(as_json=args.json)
-        if archives_action == "repair":
+        if archive_action == "repair":
             return archives_cli.repair_command(
-                auto_parse=not args.no_parse,
+                auto_parse=not getattr(args, "no_parse", False),
                 as_json=args.json,
             )
-        if archives_action == "copy":
+        if archive_action == "copy":
             return archives_cli.copy_command(
                 match_id=args.match_id,
                 copy_all=args.copy_all,
@@ -470,7 +556,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 auto_decompress=not args.no_decompress,
                 force=args.force,
             )
-        parser.error(f"Unknown archives command: {archives_action}")
+        parser.error(f"Unknown archive command: {archive_action}")
 
     _validate_args(parser, args)
 
@@ -494,20 +580,6 @@ def main(argv: Optional[List[str]] = None) -> int:
             restore_focus_on_match_accept=args.restore_focus_on_match_accept,
             dry_run_auto_accept=args.dry_run_auto_accept,
             dota_log_path=Path(args.dota_log_path) if args.dota_log_path else None,
-            archive_matches=args.archive_matches,
-            profile_id=args.profile_id,
-            archive_dir=Path(args.archive_dir) if args.archive_dir else None,
-            archive_interval_hours=(
-                args.archive_interval
-                if args.archive_interval is not None
-                else ARCHIVE_INTERVAL_HOURS_DEFAULT
-            ),
-            archive_limit=(
-                args.limit if args.limit is not None else ARCHIVE_MATCH_LIMIT_DEFAULT
-            ),
-            auto_decompress=False,
-            keep_archive=False,
-            auto_parse=not args.no_parse,
         )
         return runner.run()
 
@@ -531,7 +603,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         download_replay=args.download_replay,
         output_dir=Path(args.output_dir) if args.output_dir else None,
         dota_path=Path(args.dota_path) if args.dota_path else None,
-        archive_dir=Path(args.archive_dir) if args.archive_dir else None,
         auto_decompress=not args.no_decompress,
         keep_archive=args.keep_archive,
         auto_parse=not args.no_parse,
