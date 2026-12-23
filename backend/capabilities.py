@@ -230,6 +230,13 @@ def probe_auto_accept_platform(_service: Any) -> Tuple[bool, Optional[str]]:
     return check_auto_accept_support()
 
 
+def probe_credential_storage(service: Any) -> Tuple[bool, Optional[str]]:
+    """Runtime probe checking whether OS keyring or encrypted vault storage is available."""
+    from .credentials import probe_credential_storage as _probe
+
+    return _probe(service)
+
+
 def _format_signature(func: Callable[..., Any]) -> str:
     """Format a method signature cleanly without the leading 'self' parameter or string quotes."""
     sig = inspect.signature(func)
@@ -402,10 +409,26 @@ def build_runtime_environment(service: Any) -> Dict[str, Any]:
         except Exception:
             dota_found = False
 
+    keyring_available = False
+    has_stratz_api_key = False
+    credentials_vault_exists = False
+    creds = getattr(service, "credentials", None)
+    if creds is not None:
+        try:
+            diag = creds.storage_diagnostics()
+            keyring_available = bool(diag.get("keyring_available"))
+            credentials_vault_exists = bool(diag.get("vault_exists"))
+            has_stratz_api_key = creds.resolve_source("stratz_api_key") != "none"
+        except Exception:
+            pass
+
     return {
         "python_version": platform.python_version(),
         "platform": sys.platform,
         "has_api_key": has_api_key,
+        "has_stratz_api_key": has_stratz_api_key,
+        "keyring_available": keyring_available,
+        "credentials_vault_exists": credentials_vault_exists,
         "zstd_available": is_zstd_available(),
         "dota_installation_found": dota_found,
     }

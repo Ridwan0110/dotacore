@@ -22,10 +22,12 @@ from .capabilities import (
     export_manifest,
     probe_auto_accept_platform,
     probe_console_log,
+    probe_credential_storage,
     probe_dota_installation,
     probe_zstd_support,
     resolve_capabilities,
 )
+from .credentials import CredentialManager, CredentialStatus
 from .config import (
     ARCHIVE_MATCH_LIMIT_DEFAULT,
     DEFAULT_REPLAY_DIR,
@@ -48,8 +50,18 @@ class DotaCoreService:
     OpenDota API parsing, streaming downloads, decompression, and Dota 2 integration.
     """
 
-    def __init__(self, api_key: Optional[str] = None):
-        self.api = OpenDotaClient(api_key=api_key)
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        credentials: Optional[CredentialManager] = None,
+    ):
+        self.credentials = credentials or CredentialManager()
+        resolved_opendota_key = (
+            api_key
+            if api_key is not None
+            else self.credentials.get_secret("opendota_api_key")
+        )
+        self.api = OpenDotaClient(api_key=resolved_opendota_key)
         self.downloader = Downloader()
         self.default_output_dir = DEFAULT_REPLAY_DIR
 
@@ -472,6 +484,68 @@ class DotaCoreService:
             on_success=on_success,
             on_warning=on_warning,
         )
+
+    @capability(
+        "credentials.manage",
+        name="Secure Credential Management",
+        domain="credentials",
+        description="Store, resolve, inspect, and delete API keys securely via environment overrides, OS keyring, or an scrypt+Fernet encrypted vault.",
+        runtime_note="Uses OS keyring by default; falls back to an encrypted local vault when a master password is provided (never plaintext).",
+        probe=probe_credential_storage,
+    )
+    def get_credential(
+        self,
+        name: str,
+        *,
+        include_env: bool = True,
+        password: Optional[str] = None,
+        prompt_password: bool = False,
+    ) -> Optional[str]:
+        """Retrieve a secret credential from env, OS keyring, or encrypted vault."""
+        return self.credentials.get_secret(
+            name,
+            include_env=include_env,
+            password=password,
+            prompt_password=prompt_password,
+        )
+
+    @capability("credentials.manage")
+    def set_credential(
+        self,
+        name: str,
+        value: str,
+        *,
+        backend: str = "auto",
+        password: Optional[str] = None,
+        prompt_password: bool = False,
+    ) -> str:
+        """Securely store a credential and return the backend used ('keyring' or 'vault')."""
+        return self.credentials.set_secret(
+            name,
+            value,
+            backend=backend,
+            password=password,
+            prompt_password=prompt_password,
+        )
+
+    @capability("credentials.manage")
+    def delete_credential(
+        self,
+        name: str,
+        *,
+        from_backend: str = "all",
+    ) -> dict[str, bool]:
+        """Delete a stored credential from OS keyring, encrypted vault, or both."""
+        return self.credentials.delete_secret(name, from_backend=from_backend)
+
+    @capability("credentials.manage")
+    def list_credential_statuses(
+        self,
+        *,
+        password: Optional[str] = None,
+    ) -> list[CredentialStatus]:
+        """Return safe, redacted status entries for all known credentials."""
+        return self.credentials.list_statuses(password=password)
 
     def get_capabilities(self, check_runtime: bool = False) -> list[CapabilityInfo]:
         """Return resolved backend capabilities, optionally running local runtime probes."""

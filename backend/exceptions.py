@@ -40,3 +40,15 @@ class ConsoleLogNotFoundError(DotaCoreError):
 
 class WindowControlError(DotaCoreError):
     """Raised when Dota 2 window detection, focus, or input automation fails."""
+
+
+class CredentialError(DotaCoreError):
+    """Base exception for credential storage and retrieval failures."""
+
+
+class CredentialStoreUnavailableError(CredentialError):
+    """Raised when no secure storage backend (keyring or encrypted vault) is usable."""
+
+
+class CredentialDecryptionError(CredentialError):
+    """Raised when decrypting an encrypted credential vault fails (wrong password or tampered data)."""
