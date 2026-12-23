@@ -29,6 +29,7 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `archive.delete` | `archive` | `stable` | `delete_archived_replays` | No |
 | `archive.filters` | `archive` | `stable` | `get_heroes_map`, `build_archive_filters` | No |
 | `archive.matches` | `archive` | `stable` | `archive_profile_matches` | No |
+| `credentials.manage` | `credentials` | `stable` | `get_credential`, `set_credential`, `delete_credential`, `list_credential_statuses` | Yes |
 
 ## Frontend Coverage Matrix
 
@@ -53,6 +54,7 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `archive.delete` | `supported` |
 | `archive.filters` | `supported` |
 | `archive.matches` | `supported` |
+| `credentials.manage` | `supported` |
 
 ## Capability Details
 
@@ -257,3 +259,18 @@ Scan a player profile's recent matches and archive downloadable replays into <ar
 - **Runtime probe attached:** No
 - **Methods:**
   - `archive_profile_matches(profile_id: int, archive_dir: Optional[Path] = None, limit: int = 10, auto_decompress: bool = False, keep_archive: bool = False, auto_parse: bool = True, filters: Optional[ArchiveFilterConfig] = None, stop_event: Optional[threading.Event] = None, on_info: Optional[Callable[[str], None]] = None, on_success: Optional[Callable[[str], None]] = None, on_warning: Optional[Callable[[str], None]] = None) -> ArchiveCycleReport` — Run one archive check cycle for a player profile without copying into Dota 2.
+
+### Domain: `credentials`
+
+#### `credentials.manage` — Secure Credential Management
+
+Store, resolve, inspect, and delete API keys securely via environment overrides, OS keyring, or an scrypt+Fernet encrypted vault.
+
+- **Status:** `stable`
+- **Runtime condition:** Uses OS keyring by default; falls back to an encrypted local vault when a master password is provided (never plaintext).
+- **Runtime probe attached:** Yes
+- **Methods:**
+  - `get_credential(name: str, include_env: bool = True, password: Optional[str] = None, prompt_password: bool = False) -> Optional[str]` — Retrieve a secret credential from env, OS keyring, or encrypted vault.
+  - `set_credential(name: str, value: str, backend: str = 'auto', password: Optional[str] = None, prompt_password: bool = False) -> str` — Securely store a credential and return the backend used ('keyring' or 'vault').
+  - `delete_credential(name: str, from_backend: str = 'all') -> dict[str, bool]` — Delete a stored credential from OS keyring, encrypted vault, or both.
+  - `list_credential_statuses(password: Optional[str] = None) -> list[CredentialStatus]` — Return safe, redacted status entries for all known credentials.

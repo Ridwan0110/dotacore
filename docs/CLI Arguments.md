@@ -195,6 +195,76 @@ Delete one match, one profile's matches, or all archived replays and prune empty
 | `--all` | flag | `False` | Delete all archived replays tracked in downloads.json |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
+### `dotacore.py credentials` (aliases: `cred`, `creds`, `auth`)
+
+Securely store, inspect, and delete API keys such as stratz_api_key and opendota_api_key using the OS keyring or an scrypt+Fernet encrypted vault.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+
+**Examples**
+
+```bash
+python dotacore.py credentials set stratz_api_key
+python dotacore.py credentials set stratz_api_key --backend vault
+python dotacore.py credentials status
+python dotacore.py credentials status --json
+python dotacore.py credentials delete stratz_api_key
+```
+
+#### `dotacore.py credentials set`
+
+Save a secret credential without exposing it on the command line or shell history.
+
+**positional arguments**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `key` | choice (`opendota_api_key`, `stratz_api_key`) | — | Credential key to store (opendota_api_key, stratz_api_key) |
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--backend` | choice (`auto`, `keyring`, `vault`) | `auto` | Storage backend: auto (OS keyring, else encrypted vault), keyring, or vault (default: auto) |
+| `--from-stdin` | flag | `False` | Read the secret value from standard input instead of prompting interactively |
+
+#### `dotacore.py credentials status`
+
+Display whether each credential is configured, its active source, and safe storage diagnostics.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--json` | flag | `False` | Print output as machine-readable JSON (never includes raw secrets) |
+
+#### `dotacore.py credentials delete` (aliases: `del`, `rm`)
+
+Remove a stored credential entry without affecting shell environment variables.
+
+**positional arguments**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `key` | choice (`opendota_api_key`, `stratz_api_key`) | — | Credential key to delete (opendota_api_key, stratz_api_key) |
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--backend` | choice (`all`, `keyring`, `vault`) | `all` | Backend to delete from: all, keyring, or vault (default: all) |
+
 ## Examples
 
 ```bash

@@ -65,9 +65,9 @@ dotacore/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml              # GitHub Actions matrix CI (Ubuntu, Windows, macOS across Python 3.11–3.15)
-├── dotacore.py                 # Application entry point; strict non-interactive CLI flags and `archive` subcommand (-p <id> --watch, list, check, repair, copy, delete)
+├── dotacore.py                 # Application entry point; strict non-interactive CLI flags, `archive` subcommand, and `credentials` subcommand
 ├── README.md                   # User-facing documentation and Dota 2 console instructions
-├── requirements.txt            # Package dependencies (requests, zstandard for Python < 3.14)
+├── requirements.txt            # Package dependencies (requests, zstandard for Python < 3.14, pyyaml, keyring, cryptography)
 ├── requirements-dev.txt        # Development dependencies (pytest)
 ├── pytest.ini                  # Pytest configuration and defaults
 ├── .gitignore                  # Ignores pyvenv, replays, __pycache__, and cache files
@@ -88,7 +88,9 @@ dotacore/
 │   ├── test_log_watcher.py     # DotaLogParser, persistent-fd tailing, WatchEngine, MatchAutoAcceptTask
 │   ├── test_window_control.py  # Foreground safety gate, destroyed-window check, OS support probes
 │   ├── test_watch_cli.py       # CLI flag validation (--watch, --auto-accept-match, --restore-focus-on-match-accept)
-│   └── test_registry.py        # Plug-and-play UI registration and dispatch tests
+│   ├── test_registry.py        # Plug-and-play UI registration and dispatch tests
+│   ├── test_credentials.py     # CredentialManager, KeyringBackend, EncryptedFileVault, and CredentialsCLI tests
+│   └── test_redu_config_manager.py # Vendored redu_config_manager (YAML/JSON, atomic writes, permissions, CRUD) tests
 ├── scripts/
 │   ├── generate_capabilities.py # Generates docs/Backend Capabilities.md or JSON manifest (--check/--json)
 │   └── generate_cli_docs.py     # Generates docs/CLI Arguments.md or JSON manifest (--check/--json)
@@ -101,6 +103,7 @@ dotacore/
 │   ├── api.py                  # OpenDota API client, score enrichment, Valve CDN checker
 │   ├── archive_filters.py      # Two-stage session filter engine for archive -p --watch
 │   ├── archive_manager.py      # Archive integrity checks, JSON-driven repair, and local copy/decompress
+│   ├── credentials.py          # Secure credential storage (env > OS keyring > scrypt+Fernet encrypted vault)
 │   ├── downloader.py           # Streaming chunk downloader, decompressor, and .dem header inspector
 │   ├── downloads_store.py      # Atomic JSON index (replays/downloads.json) for archived replays
 │   ├── game_finder.py          # Cross-platform Steam / Dota 2 installation discovery and version check
@@ -119,11 +122,15 @@ dotacore/
 │       ├── __init__.py
 │       ├── app.py              # CLIApp / DotaCoreApp runner
 │       ├── archives.py         # ArchivesCLI handler for `archive list|check|repair|copy|delete`
+│       ├── credentials.py      # CredentialsCLI handler for `credentials set|status|delete`
 │       ├── styles.py           # ANSI color styles and text painter
 │       ├── ui.py               # TerminalUI implementing BaseUI
 │       ├── watcher.py          # MatchWatchRunner wiring CLI watch flags into WatchEngine
 │       └── app.py              # CLIApp / DotaCoreApp runner
-└── dotacore/                   # Backward-compatibility shims forwarding to backend & frontend
+└── redu_config_manager/        # Vendored & hardened config manager (YAML/JSON, UTF-8, atomic writes, POSIX perms)
+    ├── __init__.py
+    ├── LICENSE
+    └── redu_config_manager.py
 ```
 
 ### Detailed Module Descriptions
@@ -150,6 +157,8 @@ dotacore/
   Generates `docs/CLI Arguments.md` from `dotacore.build_parser()`. Supports `--check` (drift verification, enforced by `tests/test_cli_docs.py`) and `--json` (machine-readable CLI manifest export).
 - **`frontend/cli/ui.py`**:
   `TerminalUI` implements `BaseUI` for rich ANSI terminal rendering, player tables, profile match summaries, progress bars, and input prompts.
+- **`backend/credentials.py` & `redu_config_manager/`**:
+  `CredentialManager` manages API keys (`stratz_api_key`, `opendota_api_key`) with read-only runtime resolution priority `env > OS keyring > encrypted vault`. It fails closed (never writes plaintext to disk). The optional encrypted fallback vault (`~/.dotacore/credentials.enc.json` by default) uses salted stdlib `scrypt` + `Fernet` and persists atomically with UTF-8 encoding and POSIX `0o600` permissions via the vendored `redu_config_manager.ConfigManager` (supporting `.yaml`, `.yml`, and `.json`).
 - **`frontend/cli/app.py`**:
   `CLIApp` (aliased as `DotaCoreApp`) executes non-interactive CLI commands directly against `DotaCoreService` and `TerminalUI`, returning POSIX exit codes (`0` success, `1` runtime error, `2` usage error, `130` interrupted). Replays default directly to `<dota_install>/game/dota/replays/` unless `--output-dir` is passed or Dota 2 is not found; existing files are skipped unless `--force` is passed.
 
