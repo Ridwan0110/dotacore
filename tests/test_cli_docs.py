@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from scripts.generate_cli_docs import (
+    DEFAULT_DOC_PATH,
+    collect_cli_spec,
+    generate_markdown,
+    main,
+)
+
+
+def _all_arguments(spec: dict) -> list[dict]:
+    return [arg for group in spec["groups"] for arg in group["arguments"]]
+
+
+def test_collect_cli_spec_captures_groups_and_aliases():
+    spec = collect_cli_spec()
+    assert spec["schema_version"] == 1
+    assert len(spec["groups"]) >= 4
+    assert len(spec["examples"]) >= 1
+    assert len(spec["exit_codes"]) == 4
+
+    by_dest = {arg["dest"]: arg for arg in _all_arguments(spec)}
+    assert by_dest["match_id"]["flags"] == ["--match-id", "--match", "-m"]
+    assert by_dest["output_dir"]["flags"] == ["--output-dir", "-o"]
+    assert by_dest["profile_id"]["flags"] == ["--profile", "-p"]
+    assert by_dest["expanded_scoreboard"]["value"] == "flag"
+    assert by_dest["force"]["value"] == "flag"
+    assert by_dest["ui"]["default"] == "cli"
+
+
+def test_cli_docs_generation_ignores_dotacore_ui_env(monkeypatch):
+    monkeypatch.delenv("DOTACORE_UI", raising=False)
+    baseline = generate_markdown()
+
+    monkeypatch.setenv("DOTACORE_UI", "custom_env_ui")
+    with_env = generate_markdown()
+
+    assert with_env == baseline
+
+
+def test_generate_cli_docs_json_output(tmp_path: Path, capsys):
+    code = main(["--json"])
+    assert code == 0
+    stdout_payload = json.loads(capsys.readouterr().out)
+    assert stdout_payload["schema_version"] == 1
+    assert any(g["title"] == "match lookup & replays" for g in stdout_payload["groups"])
+
+    out_file = tmp_path / "cli.json"
+    code = main(["--json", "--output", str(out_file)])
+    assert code == 0
+    assert json.loads(out_file.read_text(encoding="utf-8")) == stdout_payload
+
+
+def test_generate_cli_docs_check_detects_missing_and_drift(tmp_path: Path, capsys):
+    doc_file = tmp_path / "CLI Arguments.md"
+
+    # Missing file -> non-zero
+    assert main(["--check", "--output", str(doc_file)]) == 1
+    assert "does not exist" in capsys.readouterr().err
+
+    # Generate -> passes --check
+    assert main(["--output", str(doc_file)]) == 0
+    capsys.readouterr()
+    assert main(["--check", "--output", str(doc_file)]) == 0
+
+    # Drifted file -> non-zero
+    doc_file.write_text("# Outdated\n", encoding="utf-8")
+    assert main(["--check", "--output", str(doc_file)]) == 1
+    assert "out of date" in capsys.readouterr().err
+
+
+def test_cli_arguments_doc_is_up_to_date():
+    assert DEFAULT_DOC_PATH.is_file(), (
+        f"{DEFAULT_DOC_PATH} is missing. Run: python scripts/generate_cli_docs.py"
+    )
+    existing = DEFAULT_DOC_PATH.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    expected = generate_markdown().replace("\r\n", "\n").replace("\r", "\n")
+    assert existing == expected, (
+        "docs/CLI Arguments.md is out of date. "
+        "Run: python scripts/generate_cli_docs.py"
+    )
