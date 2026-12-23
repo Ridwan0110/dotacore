@@ -65,7 +65,7 @@ dotacore/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml              # GitHub Actions matrix CI (Ubuntu, Windows, macOS across Python 3.11–3.15)
-├── dotacore.py                 # Application entry point; strict non-interactive CLI flags, `archive` subcommand, and `credentials` subcommand
+├── dotacore.py                 # Application entry point; CLI flags (incl. --provider), `archive`, `credentials`, and `config` subcommands
 ├── README.md                   # User-facing documentation and Dota 2 console instructions
 ├── requirements.txt            # Package dependencies (requests, zstandard for Python < 3.14, pyyaml, keyring, cryptography)
 ├── requirements-dev.txt        # Development dependencies (pytest)
@@ -90,6 +90,8 @@ dotacore/
 │   ├── test_watch_cli.py       # CLI flag validation (--watch, --auto-accept-match, --restore-focus-on-match-accept)
 │   ├── test_registry.py        # Plug-and-play UI registration and dispatch tests
 │   ├── test_credentials.py     # CredentialManager, KeyringBackend, EncryptedFileVault, and CredentialsCLI tests
+│   ├── test_config.py          # AppConfigManager (~/.dotacore/config.yaml), ConfigCLI, and --provider tests
+│   ├── test_stratz_api.py      # DotaAPIProvider ABC, StratzClient GraphQL, replay fallback, and factory tests
 │   └── test_redu_config_manager.py # Vendored redu_config_manager (YAML/JSON, atomic writes, permissions, CRUD) tests
 ├── scripts/
 │   ├── generate_capabilities.py # Generates docs/Backend Capabilities.md or JSON manifest (--check/--json)
@@ -100,7 +102,12 @@ dotacore/
 │   ├── config.py               # Constants, timeouts, URLs, and default paths
 │   ├── exceptions.py           # Domain exception hierarchy (DotaCoreError, ProfileNotFoundError, etc.)
 │   ├── models.py               # Dataclasses: MatchDetails, PlayerMatchSummary, PlayerScore, ReplaySource
-│   ├── api.py                  # OpenDota API client, score enrichment, Valve CDN checker
+│   ├── api/                    # Pluggable API provider package (ABC, factory, OpenDota REST, Stratz GraphQL)
+│   │   ├── __init__.py
+│   │   ├── base.py             # DotaAPIProvider ABC & shared Valve CDN check + error tip helpers
+│   │   ├── factory.py          # PROVIDER_REGISTRY & create_api_provider()
+│   │   ├── opendota.py         # OpenDotaClient REST provider
+│   │   └── stratz.py           # StratzClient GraphQL provider (with OpenDota /replays coord fallback)
 │   ├── archive_filters.py      # Two-stage session filter engine for archive -p --watch
 │   ├── archive_manager.py      # Archive integrity checks, JSON-driven repair, and local copy/decompress
 │   ├── credentials.py          # Secure credential storage (env > OS keyring > scrypt+Fernet encrypted vault)
@@ -110,6 +117,7 @@ dotacore/
 │   ├── interfaces.py           # BaseUI abstract interface for plug-and-play UI frontends
 │   ├── log_watcher.py          # Real-time console.log tailer (persistent fd) and lifecycle event parser
 │   ├── service.py              # Headless DotaCoreService API
+│   ├── settings.py             # Persistent user config (~/.dotacore/config.yaml) via redu_config_manager
 │   ├── watch_engine.py         # Single-threaded cooperative WatchTask scheduler (--watch loop)
 │   ├── watch_tasks.py          # Reusable WatchTask implementations (MatchAutoAcceptTask)
 │   ├── window_control.py       # Cross-platform Dota 2 focus + Enter + safe window-restore helpers
@@ -122,6 +130,7 @@ dotacore/
 │       ├── __init__.py
 │       ├── app.py              # CLIApp / DotaCoreApp runner
 │       ├── archives.py         # ArchivesCLI handler for `archive list|check|repair|copy|delete`
+│       ├── config_cli.py       # ConfigCLI handler for `config get|set|unset|list`
 │       ├── credentials.py      # CredentialsCLI handler for `credentials set|status|delete`
 │       ├── styles.py           # ANSI color styles and text painter
 │       ├── ui.py               # TerminalUI implementing BaseUI

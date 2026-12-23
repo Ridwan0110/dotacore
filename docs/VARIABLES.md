@@ -8,7 +8,7 @@ This file documents all the variables (including environment) that is used as co
 > **NOTE:** No required config variables are present
 
 ## Optional Config Variables
-> **NOTE:** No optional config variables are present
+- `api.provider`: Active Dota 2 match data API provider (`opendota` or `stratz`; default: `opendota`), stored in `~/.dotacore/config.yaml`
 
 # Environment Variables:
 
@@ -16,7 +16,9 @@ This file documents all the variables (including environment) that is used as co
 > **NOTE:** No required environment variables are present
 
 ## Optional Environment Variables
-- `DOTACORE_CONFIG_DIR`: Directory containing the encrypted credentials vault (default: `~/.dotacore`)
+- `DOTACORE_API_PROVIDER`: One-shot runtime override for `api.provider` (`opendota` or `stratz`)
+- `DOTACORE_CONFIG_DIR`: Directory containing DotaCore user config and encrypted credentials vault (default: `~/.dotacore`)
+- `DOTACORE_CONFIG_FILE`: Explicit path override for the user config file (default: `~/.dotacore/config.yaml`)
 - `DOTACORE_CREDENTIALS_FILE`: Explicit path override for the encrypted credentials vault (default: `~/.dotacore/credentials.enc.json`)
 - `DOTACORE_MASTER_PASSWORD`: Master password used to encrypt or unlock the local credentials vault when OS keyring is unavailable or `--backend vault` is selected
 - `DOTACORE_UI`: Frontend interface to launch (default: `cli`)

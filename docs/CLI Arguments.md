@@ -12,7 +12,7 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 
 | Group | Argument Count | Flags |
 | --- | --- | --- |
-| `options` | 2 | `-h`, `--ui` |
+| `options` | 3 | `-h`, `--ui`, `--provider` |
 | `match lookup & replays` | 9 | `--match-id`, `--expanded-scoreboard`, `--download-replay`, `--output-dir`, `--dota-path`, `--keep-archive`, `--no-decompress`, `--no-parse`, `--force` |
 | `player profile history` | 3 | `--profile`, `--limit`, `--offset` |
 | `watch mode` | 5 | `--watch`, `--auto-accept-match`, `--restore-focus-on-match-accept`, `--dry-run-auto-accept`, `--dota-log-path` |
@@ -25,6 +25,7 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--ui` | choice (`cli`) | `cli` | Frontend interface to launch (default: cli) |
+| `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml) |
 
 ### match lookup & replays
 
@@ -70,6 +71,7 @@ Start background replay archiving with `-p <id> --watch`, or manage locally arch
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
+| `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override for this archive command |
 
 **archiving mode**
 
@@ -135,6 +137,7 @@ List archived replays stored in downloads.json.
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
+| `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override for this archive command |
 | `--profile`, `-p` | `ID_OR_URL` | — | Filter archived replays by player Profile ID, Steam64 ID, or URL |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
@@ -148,6 +151,7 @@ Check whether every recorded replay still exists and is intact on disk.
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
+| `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override for this archive command |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
 #### `dotacore.py archive repair`
@@ -160,6 +164,7 @@ Run integrity check internally and attempt to fix detected archive issues.
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
+| `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override for this archive command |
 | `--no-parse` | flag | — | Do not request/wait for an OpenDota parse job when re-downloading missing replays |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
@@ -173,6 +178,7 @@ Copy or decompress one or all archived replays without modifying the archive sto
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
+| `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override for this archive command |
 | `--match-id`, `--match`, `-m` | `ID_OR_URL` | — | Match ID or URL of the archived replay to copy |
 | `--all` | flag | `False` | Copy all archived replays to the target directory |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override |
@@ -190,6 +196,7 @@ Delete one match, one profile's matches, or all archived replays and prune empty
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
+| `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override for this archive command |
 | `--match-id`, `--match`, `-m` | `ID_OR_URL` | — | Match ID or URL of the archived replay to delete |
 | `--profile`, `-p` | `ID_OR_URL` | — | Delete all archived replays for this player Profile ID, Steam64 ID, or URL |
 | `--all` | flag | `False` | Delete all archived replays tracked in downloads.json |
@@ -264,6 +271,91 @@ Remove a stored credential entry without affecting shell environment variables.
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
 | `--backend` | choice (`all`, `keyring`, `vault`) | `all` | Backend to delete from: all, keyring, or vault (default: all) |
+
+### `dotacore.py config` (alias: `cfg`)
+
+Manage persistent non-secret DotaCore configuration stored in ~/.dotacore/config.yaml (powered by redu_config_manager).
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+
+**Examples**
+
+```bash
+python dotacore.py config list
+python dotacore.py config get api.provider
+python dotacore.py config set api.provider stratz
+python dotacore.py config unset api.provider
+```
+
+#### `dotacore.py config get`
+
+Display the effective value and active source (env, config, or default).
+
+**positional arguments**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `key` | choice (`api.provider`) | — | Configuration key (api.provider) |
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--json` | flag | `False` | Print output as machine-readable JSON |
+
+#### `dotacore.py config set`
+
+Save a setting in ~/.dotacore/config.yaml (or --config-path).
+
+**positional arguments**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `key` | choice (`api.provider`) | — | Configuration key (api.provider) |
+| `value` | `VALUE` | — | Value to assign to the configuration key |
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+
+#### `dotacore.py config unset` (aliases: `reset`, `delete`)
+
+Delete a key from ~/.dotacore/config.yaml without changing env vars.
+
+**positional arguments**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `key` | choice (`api.provider`) | — | Configuration key (api.provider) |
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+
+#### `dotacore.py config list` (alias: `ls`)
+
+Show effective values, defaults, active source, and env var overrides.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--json` | flag | `False` | Print output as machine-readable JSON |
 
 ## Examples
 

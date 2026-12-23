@@ -30,6 +30,7 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `archive.filters` | `archive` | `stable` | `get_heroes_map`, `build_archive_filters` | No |
 | `archive.matches` | `archive` | `stable` | `archive_profile_matches` | No |
 | `credentials.manage` | `credentials` | `stable` | `get_credential`, `set_credential`, `delete_credential`, `list_credential_statuses` | Yes |
+| `config.manage` | `config` | `stable` | `get_config`, `set_config`, `unset_config`, `list_config_entries` | No |
 
 ## Frontend Coverage Matrix
 
@@ -55,6 +56,7 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `archive.filters` | `supported` |
 | `archive.matches` | `supported` |
 | `credentials.manage` | `supported` |
+| `config.manage` | `supported` |
 
 ## Capability Details
 
@@ -90,7 +92,7 @@ Resolve Valve CDN replay coordinates and verify whether the archive is still hos
 - **Status:** `stable`
 - **Runtime probe attached:** No
 - **Methods:**
-  - `resolve_replay_source(match: MatchDetails) -> Optional[ReplaySource]` — Determine direct Valve replay download coordinates and URL.
+  - `resolve_replay_source(match: MatchDetails, on_info: Optional[Callable[[str], None]] = None) -> Optional[ReplaySource]` — Determine direct Valve replay download coordinates and URL.
   - `check_valve_replay_status(url: str) -> tuple[bool, Optional[int]]` — Verify whether Valve replay CDN currently hosts the file.
 
 #### `replays.parse` — OpenDota Match Parsing
@@ -274,3 +276,17 @@ Store, resolve, inspect, and delete API keys securely via environment overrides,
   - `set_credential(name: str, value: str, backend: str = 'auto', password: Optional[str] = None, prompt_password: bool = False) -> str` — Securely store a credential and return the backend used ('keyring' or 'vault').
   - `delete_credential(name: str, from_backend: str = 'all') -> dict[str, bool]` — Delete a stored credential from OS keyring, encrypted vault, or both.
   - `list_credential_statuses(password: Optional[str] = None) -> list[CredentialStatus]` — Return safe, redacted status entries for all known credentials.
+
+### Domain: `config`
+
+#### `config.manage` — User Configuration Management
+
+Read, update, reset, and list persistent non-secret settings (such as api.provider) stored in ~/.dotacore/config.yaml.
+
+- **Status:** `stable`
+- **Runtime probe attached:** No
+- **Methods:**
+  - `get_config(key: str, include_env: bool = True) -> Any` — Return the effective value for a known configuration key.
+  - `set_config(key: str, value: Any) -> Any` — Validate and persist a configuration key in ~/.dotacore/config.yaml.
+  - `unset_config(key: str) -> bool` — Remove a persisted configuration key so it reverts to its default value.
+  - `list_config_entries() -> list[ConfigEntry]` — Return resolved snapshots for all known configuration keys.
