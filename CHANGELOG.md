@@ -1,3 +1,25 @@
+## Version: v0.4.0
+
+Release v0.4.0 revamps the CLI into a strict non-interactive flag-driven interface, adds automated CLI argument documentation generation with subcommand support, introduces background `--archive-matches` replay archiving backed by `downloads.json`, and adds the `archives` subcommand for listing, checking, repairing, and copying archived replays.
+
+## Added
+- Persistent JSON replay archive store (`backend/downloads_store.py`) indexing archived matches in `replays/downloads.json` with atomic writes and portable relative paths (feature)
+- Archive maintenance backend (`backend/archive_manager.py`) with integrity checks (`missing_file`, `empty_file`, `size_mismatch`, `untracked_file`), JSON-driven repair, and local copy/decompression helpers (feature)
+- Backend capabilities `archive.store`, `archive.matches`, `archive.maintenance`, and `archive.copy` registered on `DotaCoreService` and declared in `CLIApp` (feature)
+- Background `MatchArchiveTask` and `--archive-matches` watch flag with `--archive-interval` (default 6 hours), `--archive-dir`, and compressed-only storage by default (feature)
+- Local archive reuse in manual `--download-replay` checking `downloads.json` before Valve CDN expiry/download checks and skipping existing destination files unless `--force` is passed (feature)
+- `archives` subcommand with `list` (including total disk usage and `--profile` / `--json`), `check` (`--json`), `repair` (`--no-parse`, `--json`), and `copy` (`--match-id` / `--all`, `--dota-path`, `--output-dir`, `--no-decompress`, `--force`) (feature)
+- Non-interactive match and profile CLI flags (`--match-id`, `--expanded-scoreboard`, `--download-replay`, `--output-dir`, `--dota-path`, `--keep-archive`, `--no-decompress`, `--no-parse`, `--force`, `--limit`, `--offset`) with strict validation and POSIX exit codes (`0`, `1`, `2`, `130`) (feature)
+- Automated CLI documentation generator (`scripts/generate_cli_docs.py`) supporting `--check`, `--json`, and nested subcommands (feature)
+- `docs/CLI Arguments.md` and `docs/Agent Instructions/update_cli_docs.md` playbook (misc)
+- Unit and integration tests covering non-interactive CLI flags, CLI docs generation/drift, archive task and store reuse, and `archives` subcommands (improvement)
+
+## Changed
+- Revamped CLI from interactive prompting to strict non-interactive flag-driven execution where running with no arguments prints `--help` and exits `0` (improvement)
+- Updated `DEFAULT_USER_AGENT` label to reflect non-interactive CLI mode (misc)
+- Updated `APP_VERSION` to `0.4.0` (misc)
+- Updated `README.md`, `AGENTS.md`, and regenerated `docs/Backend Capabilities.md` and `docs/CLI Arguments.md` for non-interactive CLI, archiving, and subcommands (misc)
+
 ## Version: v0.3.0
 
 Release v0.3.0 introduces automated backend capability tracking with runtime probes, a reusable `--watch` background loop engine with Dota 2 `--auto-accept-match` support, updated Python 3.11–3.15 support, and the `dotacore.py` entry point rename.

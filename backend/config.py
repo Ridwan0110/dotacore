@@ -1,6 +1,6 @@
 from pathlib import Path
 
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.4.0"
 OPENDOTA_BASE_URL = "https://api.opendota.com/api"
 DEFAULT_USER_AGENT = f"DotaCore/{APP_VERSION} (CLI)"
 REQUEST_TIMEOUT_SECONDS = 25
