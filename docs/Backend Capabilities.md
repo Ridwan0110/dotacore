@@ -23,6 +23,10 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `watcher.engine` | `watcher` | `stable` | `create_watch_engine` | No |
 | `watcher.events` | `watcher` | `stable` | `get_console_log_path`, `create_log_watcher` | Yes |
 | `watcher.auto_accept` | `watcher` | `stable` | `accept_found_match`, `restore_previous_window_focus` | Yes |
+| `archive.store` | `archive` | `stable` | `get_downloads_store`, `find_archived_replay`, `record_downloaded_replay`, `list_archived_replays` | No |
+| `archive.maintenance` | `archive` | `stable` | `check_archives`, `repair_archives` | No |
+| `archive.copy` | `archive` | `stable` | `copy_archived_replays` | No |
+| `archive.matches` | `archive` | `stable` | `archive_profile_matches` | No |
 
 ## Frontend Coverage Matrix
 
@@ -41,6 +45,10 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `watcher.engine` | `supported` |
 | `watcher.events` | `supported` |
 | `watcher.auto_accept` | `supported` |
+| `archive.store` | `supported` |
+| `archive.maintenance` | `supported` |
+| `archive.copy` | `supported` |
+| `archive.matches` | `supported` |
 
 ## Capability Details
 
@@ -184,3 +192,45 @@ Focus the Dota 2 window, verify foreground activation, press Enter, and optional
 - **Methods:**
   - `accept_found_match(dry_run: bool = False) -> FocusPressResult` — Bring Dota 2 to the foreground and press Enter once focus is verified.
   - `restore_previous_window_focus(handle: Optional[int], dry_run: bool = False) -> tuple[bool, str]` — Restore focus to a previously active window if it still exists.
+
+### Domain: `archive`
+
+#### `archive.store` — Local Replay Archive Store
+
+Index, look up, and resolve locally archived replays using replays/downloads.json.
+
+- **Status:** `stable`
+- **Runtime probe attached:** No
+- **Methods:**
+  - `get_downloads_store(archive_dir: Optional[Path] = None) -> DownloadsStore` — Return a DownloadsStore rooted at `archive_dir` (defaults to ./replays).
+  - `find_archived_replay(match_id: int, archive_dir: Optional[Path] = None) -> Optional[tuple[DownloadRecord, Path]]` — Look up a previously archived replay that still exists and is non-empty on disk.
+  - `record_downloaded_replay(record: DownloadRecord, archive_dir: Optional[Path] = None) -> Path` — Persist a DownloadRecord entry into downloads.json.
+  - `list_archived_replays(archive_dir: Optional[Path] = None, profile_id: Optional[int] = None) -> list[DownloadRecord]` — List all archived replay records stored in downloads.json.
+
+#### `archive.maintenance` — Check & Repair Archive Store
+
+Verify archived replays listed in downloads.json against disk and repair missing, empty, mismatched, or untracked entries.
+
+- **Status:** `stable`
+- **Runtime probe attached:** No
+- **Methods:**
+  - `check_archives(archive_dir: Optional[Path] = None) -> ArchiveCheckReport` — Validate archived replay records against files on disk.
+  - `repair_archives(archive_dir: Optional[Path] = None, auto_parse: bool = True, on_info: Optional[Callable[[str], None]] = None, on_success: Optional[Callable[[str], None]] = None, on_warning: Optional[Callable[[str], None]] = None) -> ArchiveRepairReport` — Check and repair archive store issues (re-index, update sizes, or re-download compressed replays).
+
+#### `archive.copy` — Copy Archived Replays
+
+Copy or decompress one or all archived replays into the Dota 2 replays folder (or a custom directory) without modifying the archive.
+
+- **Status:** `stable`
+- **Runtime probe attached:** No
+- **Methods:**
+  - `copy_archived_replays(target_dir: Path, archive_dir: Optional[Path] = None, match_id: Optional[int] = None, copy_all: bool = False, auto_decompress: bool = True, force: bool = False, on_info: Optional[Callable[[str], None]] = None, on_success: Optional[Callable[[str], None]] = None, on_warning: Optional[Callable[[str], None]] = None) -> ArchiveCopyReport` — Copy (and optionally decompress) archived replay(s) to `target_dir`.
+
+#### `archive.matches` — Archive Profile Replays
+
+Scan a player profile's recent matches and archive downloadable replays into <archive_dir>/<profile_id>/<match_id>/.
+
+- **Status:** `stable`
+- **Runtime probe attached:** No
+- **Methods:**
+  - `archive_profile_matches(profile_id: int, archive_dir: Optional[Path] = None, limit: int = 10, auto_decompress: bool = False, keep_archive: bool = False, auto_parse: bool = True, stop_event: Optional[threading.Event] = None, on_info: Optional[Callable[[str], None]] = None, on_success: Optional[Callable[[str], None]] = None, on_warning: Optional[Callable[[str], None]] = None) -> ArchiveCycleReport` — Run one archive check cycle for a player profile without copying into Dota 2.

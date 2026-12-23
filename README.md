@@ -81,10 +81,43 @@ DotaCore stays single-run by default. Pass `--watch` to explicitly opt into the 
 python dotacore.py --watch --auto-accept-match
 ```
 
-Optional flags:
+Optional watch/auto-accept flags:
 - `--restore-focus-on-match-accept`: return focus to the previous window after match accept is confirmed (skips with a warning if that window was closed).
 - `--dry-run-auto-accept`: log intended focus/`Enter`/restore actions without changing focus or sending keys.
 - `--dota-log-path <path>`: override the `console.log` path (useful for custom installs or offline log-file testing).
+
+#### Archiving Profile Matches
+
+Periodically monitor a player profile's recent matches (runs immediately at startup and every 6 hours by default), download available replays as compressed archives into `./replays/<profile_id>/<match_id>/` (to save disk space, without copying into Dota 2), and index them in `./replays/downloads.json`:
+
+```bash
+python dotacore.py --watch --archive-matches -p 86745124
+```
+
+Combine with `--auto-accept-match` in the same watch loop:
+
+```bash
+python dotacore.py --watch --auto-accept-match --archive-matches -p 86745124 --archive-interval 6 --limit 15
+```
+
+Later, when running `python dotacore.py -m <match_id> --download-replay`, DotaCore checks `downloads.json` first and decompresses/copies from your local compressed archive into Dota 2 instead of re-downloading from Valve's CDN (keeping the archive intact; pass `--force` to bypass).
+
+Optional archive flags:
+- `--archive-interval <hours>`: hours between archive scans (default: `6`).
+- `--archive-dir <dir>`: root directory for archived replays and `downloads.json` (default: `./replays`).
+- `--limit <n>`, `--no-parse`: reused from the profile/download groups.
+
+#### Managing Archived Replays (`archives`)
+
+Use the `archives` subcommand to inspect, verify, repair, and copy archived replays (defaults to `./replays`, or pass `--archive-dir <dir>`):
+
+```bash
+python dotacore.py archives list [--profile <id_or_url>] [--json]
+python dotacore.py archives check [--json]
+python dotacore.py archives repair [--no-parse] [--json]
+python dotacore.py archives copy --match-id <match_id>
+python dotacore.py archives copy --all [--no-decompress] [--force]
+```
 
 > **Note:** On Windows, auto-accept uses stdlib `ctypes` (no extra dependencies) and verifies Dota 2 is in the foreground before sending `Enter`. On Linux it uses `xdotool` (X11); on macOS it uses `osascript` (requires Accessibility permission).
 
