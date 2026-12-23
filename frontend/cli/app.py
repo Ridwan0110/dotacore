@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import shutil
 import sys
 from typing import Optional, Union
 
@@ -50,6 +51,10 @@ class CLIApp:
             "watcher.engine",
             "watcher.events",
             "watcher.auto_accept",
+            "archive.store",
+            "archive.matches",
+            "archive.maintenance",
+            "archive.copy",
         }
     )
 
@@ -65,6 +70,7 @@ class CLIApp:
         download_replay: bool = False,
         output_dir: Optional[Path] = None,
         dota_path: Optional[Path] = None,
+        archive_dir: Optional[Path] = None,
         auto_decompress: bool = True,
         keep_archive: bool = False,
         auto_parse: bool = True,
@@ -80,6 +86,7 @@ class CLIApp:
         self.download_replay = download_replay
         self.output_dir: Optional[Path] = Path(output_dir) if output_dir is not None else None
         self.dota_path: Optional[Path] = Path(dota_path) if dota_path is not None else None
+        self.archive_dir: Optional[Path] = Path(archive_dir) if archive_dir is not None else None
         self.auto_decompress = auto_decompress
         self.keep_archive = keep_archive
         self.auto_parse = auto_parse
@@ -330,6 +337,91 @@ class CLIApp:
             self.ui.print_error(f"Failed to parse match: {exc}")
             return None
 
+    def _try_reuse_archived_replay(
+        self,
+        match: MatchDetails,
+        target_dir: Path,
+        dota_dir: Optional[Path],
+    ) -> Optional[int]:
+        """
+        Check downloads.json for a locally archived replay and copy/decompress it
+        into `target_dir` instead of re-downloading from Valve CDN.
+
+        Returns an exit code if handled, or None to fall through to normal download.
+        """
+        if self.force:
+            return None
+
+        try:
+            archived = self.service.find_archived_replay(
+                match.match_id,
+                archive_dir=self.archive_dir,
+            )
+        except DotaCoreError as exc:
+            self.ui.print_warning(f"Could not inspect local archive store: {exc}")
+            return None
+
+        if archived is None:
+            return None
+
+        record, archived_path = archived
+        archived_is_dem = archived_path.name.endswith(".dem")
+
+        if archived_is_dem and not self.auto_decompress:
+            self.ui.print_info(
+                f"Archived replay {archived_path} is already decompressed (.dem); "
+                "proceeding to download the raw archive (--no-decompress)."
+            )
+            return None
+
+        try:
+            target_dir.mkdir(parents=True, exist_ok=True)
+            if not archived_is_dem and self.auto_decompress:
+                dest_file = target_dir / _expected_dem_filename(archived_path.name)
+                if dest_file.is_file() and dest_file.stat().st_size > 0:
+                    size_str = self.ui.format_bytes(dest_file.stat().st_size)
+                    self.ui.print_info(
+                        f"Replay already exists: {dest_file} ({size_str}). "
+                        "Skipping download (pass --force to overwrite)."
+                    )
+                else:
+                    self.ui.print_info(
+                        f"Found archived replay: {archived_path}. "
+                        f"Decompressing locally to {dest_file} (saving bandwidth)..."
+                    )
+                    dest_file = self.service.decompress_replay(
+                        archive_file=archived_path,
+                        output_file=dest_file,
+                        delete_archive=False,
+                    )
+                    size_str = self.ui.format_bytes(dest_file.stat().st_size)
+                    self.ui.print_success(f"Ready to watch: {dest_file} ({size_str})")
+            else:
+                dest_file = target_dir / archived_path.name
+                if archived_path.resolve() == dest_file.resolve() or (
+                    dest_file.is_file() and dest_file.stat().st_size > 0
+                ):
+                    size_str = self.ui.format_bytes(dest_file.stat().st_size)
+                    self.ui.print_info(
+                        f"Replay already exists: {dest_file} ({size_str}). "
+                        "Skipping copy (pass --force to overwrite)."
+                    )
+                else:
+                    shutil.copy2(archived_path, dest_file)
+                    size_str = self.ui.format_bytes(dest_file.stat().st_size)
+                    self.ui.print_success(
+                        f"Found archived replay (profile #{record.profile_id or 'unknown'}): "
+                        f"{archived_path}. Copied to {dest_file} ({size_str}, saved bandwidth)."
+                    )
+        except (DotaCoreError, OSError) as exc:
+            self.ui.print_warning(
+                f"Failed reusing archived replay {archived_path}: {exc}. Falling back to download."
+            )
+            return None
+
+        self._report_demo_metadata_and_game_info(dest_file, match, dota_dir)
+        return 0
+
     def _run_download_command(self, match: MatchDetails) -> int:
         """Download, decompress, clean up archive, and save replay with Dota folder priority."""
         target_dir, dota_dir = self._resolve_replay_target_dir()
@@ -347,6 +439,11 @@ class CLIApp:
                 )
                 self._report_demo_metadata_and_game_info(expected_file, match, dota_dir)
                 return 0
+
+        # Check local archive database (downloads.json) before checking Valve expiry/CDN.
+        reused_code = self._try_reuse_archived_replay(match, target_dir, dota_dir)
+        if reused_code is not None:
+            return reused_code
 
         if match.age_days > VALVE_EXPIRY_THRESHOLD_DAYS:
             self.ui.print_warning(
@@ -442,6 +539,7 @@ def run_cli(
     download_replay: bool = False,
     output_dir: Optional[Path] = None,
     dota_path: Optional[Path] = None,
+    archive_dir: Optional[Path] = None,
     auto_decompress: bool = True,
     keep_archive: bool = False,
     auto_parse: bool = True,
@@ -458,6 +556,7 @@ def run_cli(
         download_replay=download_replay,
         output_dir=output_dir,
         dota_path=dota_path,
+        archive_dir=archive_dir,
         auto_decompress=auto_decompress,
         keep_archive=keep_archive,
         auto_parse=auto_parse,

@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import threading
-from typing import Optional
+from typing import Optional, Union
 
+from backend.config import ARCHIVE_INTERVAL_HOURS_DEFAULT, ARCHIVE_MATCH_LIMIT_DEFAULT
 from backend.exceptions import ConsoleLogNotFoundError
 from backend.interfaces import BaseUI
 from backend.log_watcher import DotaMatchEvent, DotaMatchEventType
 from backend.service import DotaCoreService
 from backend.watch_engine import WatchTask
-from backend.watch_tasks import MatchAutoAcceptTask
+from backend.watch_tasks import MatchArchiveTask, MatchAutoAcceptTask
 from backend.window_control import check_auto_accept_support
+from .ui import TerminalUI
 
 
 class MatchWatchRunner:
@@ -28,6 +31,14 @@ class MatchWatchRunner:
         restore_focus_on_match_accept: bool = False,
         dry_run_auto_accept: bool = False,
         dota_log_path: Optional[Path] = None,
+        archive_matches: bool = False,
+        profile_id: Optional[Union[int, str]] = None,
+        archive_dir: Optional[Path] = None,
+        archive_interval_hours: float = ARCHIVE_INTERVAL_HOURS_DEFAULT,
+        archive_limit: int = ARCHIVE_MATCH_LIMIT_DEFAULT,
+        auto_decompress: bool = False,
+        keep_archive: bool = False,
+        auto_parse: bool = True,
     ):
         self.ui = ui
         self.service = service or DotaCoreService(api_key=api_key)
@@ -35,6 +46,29 @@ class MatchWatchRunner:
         self.restore_focus_on_match_accept = restore_focus_on_match_accept
         self.dry_run_auto_accept = dry_run_auto_accept
         self.dota_log_path = Path(dota_log_path).expanduser() if dota_log_path else None
+        self.archive_matches = archive_matches
+        self.profile_id = profile_id
+        self.archive_dir = Path(archive_dir).expanduser() if archive_dir else None
+        self.archive_interval_hours = archive_interval_hours
+        self.archive_limit = archive_limit
+        self.auto_decompress = auto_decompress
+        self.keep_archive = keep_archive
+        self.auto_parse = auto_parse
+
+    def _parse_profile_id(self) -> Optional[int]:
+        if self.profile_id is None:
+            return None
+        raw = str(self.profile_id).strip()
+        parse_fn = getattr(self.ui, "parse_profile_input", TerminalUI.parse_profile_input)
+        parsed = parse_fn(raw)
+        if parsed is not None:
+            return parsed
+        if re.fullmatch(r"\d{1,12}", raw):
+            try:
+                return int(raw)
+            except ValueError:
+                return None
+        return None
 
     def _format_event(self, event: DotaMatchEvent) -> Optional[str]:
         ts = f"[{event.timestamp}] " if event.timestamp else ""
@@ -55,9 +89,10 @@ class MatchWatchRunner:
     def _on_task_error(self, task: WatchTask, exc: Exception) -> None:
         self.ui.print_error(f"Watch task '{task.name}' error: {exc}")
 
-    def build_tasks(self) -> list[WatchTask]:
+    def build_tasks(self, stop_event: Optional[threading.Event] = None) -> list[WatchTask]:
         """Construct enabled WatchTask instances based on CLI flags."""
         tasks: list[WatchTask] = []
+
         if self.auto_accept_match:
             log_path = (
                 self.dota_log_path
@@ -78,6 +113,27 @@ class MatchWatchRunner:
                 on_warning=self.ui.print_warning,
             )
             tasks.append(task)
+
+        if self.archive_matches:
+            account_id = self._parse_profile_id()
+            if account_id is None:
+                raise ValueError(f"Invalid profile ID or URL: {self.profile_id}")
+            archive_task = MatchArchiveTask(
+                service=self.service,
+                profile_id=account_id,
+                archive_dir=self.archive_dir or self.service.default_output_dir,
+                interval_hours=self.archive_interval_hours,
+                limit=self.archive_limit,
+                auto_decompress=self.auto_decompress,
+                keep_archive=self.keep_archive,
+                auto_parse=self.auto_parse,
+                stop_event=stop_event,
+                on_info=self.ui.print_info,
+                on_success=self.ui.print_success,
+                on_warning=self.ui.print_warning,
+            )
+            tasks.append(archive_task)
+
         return tasks
 
     def run(self, stop_event: Optional[threading.Event] = None) -> int:
@@ -91,27 +147,37 @@ class MatchWatchRunner:
                 self.ui.print_warning(reason)
 
         try:
-            tasks = self.build_tasks()
-        except ConsoleLogNotFoundError as exc:
+            tasks = self.build_tasks(stop_event=stop_event)
+        except (ConsoleLogNotFoundError, ValueError) as exc:
             self.ui.print_error(str(exc))
             return 1
 
         if not tasks:
             self.ui.print_warning(
                 "Watch mode started with no tasks enabled. "
-                "Pass a watch-capable flag (e.g., --auto-accept-match)."
+                "Pass a watch-capable flag (e.g., --auto-accept-match, --archive-matches)."
             )
             return 1
 
-        mode_suffix = " (dry-run)" if self.dry_run_auto_accept else ""
         self.ui.print_section("Watch Mode")
         for task in tasks:
-            self.ui.print_info(f"Enabled task: {task.name}{mode_suffix}")
+            if task.name == "auto_accept_match" and self.dry_run_auto_accept:
+                self.ui.print_info(f"Enabled task: {task.name} (dry-run)")
+            else:
+                self.ui.print_info(f"Enabled task: {task.name}")
         if self.auto_accept_match:
             target_log = self.dota_log_path or self.service.get_console_log_path()
             self.ui.print_info(f"Monitoring log: {target_log}")
             if self.restore_focus_on_match_accept:
                 self.ui.print_info("Will restore focus to the previous window after match accept.")
+        if self.archive_matches:
+            resolved_dir = (self.archive_dir or self.service.default_output_dir).resolve()
+            account_id = self._parse_profile_id()
+            self.ui.print_info(
+                f"Archiving profile #{account_id} every {self.archive_interval_hours:g}h "
+                f"(first run now, limit={self.archive_limit}) -> {resolved_dir / str(account_id)}"
+            )
+            self.ui.print_info(f"Downloads index: {resolved_dir / 'downloads.json'}")
         self.ui.print_info("Running watch loop. Press Ctrl+C to stop.")
 
         engine = self.service.create_watch_engine(tasks=tasks, on_error=self._on_task_error)
