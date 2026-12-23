@@ -158,6 +158,51 @@ class ArchiveCopyReport:
         }
 
 
+@dataclass(frozen=True)
+class ArchiveDeleteItem:
+    """Outcome of deleting one archived replay entry."""
+
+    match_id: int
+    profile_id: Optional[int]
+    status: str  # "deleted" | "record_removed" | "not_found" | "failed"
+    freed_bytes: int = 0
+    path: Optional[str] = None
+    detail: str = ""
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "match_id": self.match_id,
+            "profile_id": self.profile_id,
+            "status": self.status,
+            "freed_bytes": self.freed_bytes,
+            "path": self.path,
+            "detail": self.detail,
+        }
+
+
+@dataclass(frozen=True)
+class ArchiveDeleteReport:
+    """Aggregated outcome of deleting archived replays from disk and downloads.json."""
+
+    archive_dir: str
+    deleted: int
+    records_removed: int
+    failed: int
+    freed_bytes: int
+    results: List[ArchiveDeleteItem] = field(default_factory=list)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "schema_version": 1,
+            "archive_dir": self.archive_dir,
+            "deleted": self.deleted,
+            "records_removed": self.records_removed,
+            "failed": self.failed,
+            "freed_bytes": self.freed_bytes,
+            "results": [r.to_dict() for r in self.results],
+        }
+
+
 def _scan_untracked_files(
     store: DownloadsStore,
     tracked_paths: set[Path],
@@ -607,5 +652,170 @@ def copy_archived_replays(
         copied=copied,
         skipped=skipped,
         failed=failed,
+        results=results,
+    )
+
+
+def _prune_empty_archive_dirs(file_path: Path, archive_root: Path) -> None:
+    """Remove empty parent directories up to (but not including) `archive_root`."""
+    try:
+        root_resolved = archive_root.resolve()
+        current = file_path.resolve().parent
+    except OSError:
+        return
+
+    while current != root_resolved and root_resolved in current.parents:
+        try:
+            current.rmdir()
+        except OSError:
+            break
+        current = current.parent
+
+
+def delete_archived_replays(
+    archive_dir: Optional[Path] = None,
+    *,
+    match_id: Optional[int] = None,
+    profile_id: Optional[int] = None,
+    delete_all: bool = False,
+    on_info: Optional[MessageCallback] = None,
+    on_success: Optional[MessageCallback] = None,
+    on_warning: Optional[MessageCallback] = None,
+) -> ArchiveDeleteReport:
+    """
+    Delete one, one profile's, or all archived replays tracked in downloads.json
+    and remove their database entries. Cleans up empty match/profile folders.
+    """
+    selected = sum(
+        (match_id is not None, profile_id is not None, bool(delete_all))
+    )
+    if selected != 1:
+        raise ValueError("Specify exactly one of match_id, profile_id, or delete_all=True.")
+
+    root_dir = Path(archive_dir) if archive_dir is not None else DEFAULT_REPLAY_DIR
+    store = DownloadsStore(root_dir=root_dir)
+
+    def emit_info(msg: str) -> None:
+        if on_info is not None:
+            on_info(msg)
+
+    def emit_success(msg: str) -> None:
+        if on_success is not None:
+            on_success(msg)
+
+    def emit_warning(msg: str) -> None:
+        if on_warning is not None:
+            on_warning(msg)
+
+    if delete_all:
+        targets = store.list_records()
+    elif profile_id is not None:
+        targets = store.list_records(profile_id=int(profile_id))
+        if not targets:
+            msg = f"No archived replays found for profile #{profile_id} in '{store.db_path}'."
+            emit_warning(msg)
+            return ArchiveDeleteReport(
+                archive_dir=str(store.root_dir.resolve()),
+                deleted=0,
+                records_removed=0,
+                failed=1,
+                freed_bytes=0,
+                results=[ArchiveDeleteItem(0, int(profile_id), "not_found", 0, None, msg)],
+            )
+    else:
+        rec = store.get(int(match_id))  # type: ignore[arg-type]
+        if rec is None:
+            msg = f"Match {match_id} is not present in '{store.db_path}'."
+            emit_warning(msg)
+            return ArchiveDeleteReport(
+                archive_dir=str(store.root_dir.resolve()),
+                deleted=0,
+                records_removed=0,
+                failed=1,
+                freed_bytes=0,
+                results=[ArchiveDeleteItem(int(match_id), None, "not_found", 0, None, msg)],  # type: ignore[arg-type]
+            )
+        targets = [rec]
+
+    deleted = 0
+    records_removed = 0
+    failed = 0
+    freed_bytes = 0
+    results: List[ArchiveDeleteItem] = []
+
+    if delete_all and not targets:
+        emit_info("No archived replays found; nothing to delete.")
+        return ArchiveDeleteReport(
+            archive_dir=str(store.root_dir.resolve()),
+            deleted=0,
+            records_removed=0,
+            failed=0,
+            freed_bytes=0,
+            results=[],
+        )
+
+    for record in targets:
+        file_path = store.resolve_path(record)
+        try:
+            if file_path.is_file():
+                size = file_path.stat().st_size
+                file_path.unlink()
+                _prune_empty_archive_dirs(file_path, store.root_dir)
+                store.remove(record.match_id)
+                deleted += 1
+                records_removed += 1
+                freed_bytes += size
+                msg = f"Deleted archived replay for match {record.match_id}: {file_path}"
+                results.append(
+                    ArchiveDeleteItem(
+                        record.match_id,
+                        record.profile_id,
+                        "deleted",
+                        size,
+                        str(file_path),
+                        msg,
+                    )
+                )
+                emit_success(msg)
+            else:
+                _prune_empty_archive_dirs(file_path, store.root_dir)
+                store.remove(record.match_id)
+                records_removed += 1
+                msg = (
+                    f"File for match {record.match_id} was already missing; "
+                    "removed stale entry from downloads.json."
+                )
+                results.append(
+                    ArchiveDeleteItem(
+                        record.match_id,
+                        record.profile_id,
+                        "record_removed",
+                        0,
+                        str(file_path),
+                        msg,
+                    )
+                )
+                emit_info(msg)
+        except (DotaCoreError, OSError) as exc:
+            failed += 1
+            msg = f"Failed deleting match {record.match_id}: {exc}"
+            results.append(
+                ArchiveDeleteItem(
+                    record.match_id,
+                    record.profile_id,
+                    "failed",
+                    0,
+                    str(file_path),
+                    msg,
+                )
+            )
+            emit_warning(msg)
+
+    return ArchiveDeleteReport(
+        archive_dir=str(store.root_dir.resolve()),
+        deleted=deleted,
+        records_removed=records_removed,
+        failed=failed,
+        freed_bytes=freed_bytes,
         results=results,
     )

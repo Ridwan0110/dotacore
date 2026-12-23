@@ -9,9 +9,11 @@ from .archive_filters import ArchiveFilterConfig, build_filter_config
 from .archive_manager import (
     ArchiveCheckReport,
     ArchiveCopyReport,
+    ArchiveDeleteReport,
     ArchiveRepairReport,
     check_archive_store,
     copy_archived_replays,
+    delete_archived_replays,
     repair_archive_store,
 )
 from .capabilities import (
@@ -381,6 +383,34 @@ class DotaCoreService:
             copy_all=copy_all,
             auto_decompress=auto_decompress,
             force=force,
+            on_info=on_info,
+            on_success=on_success,
+            on_warning=on_warning,
+        )
+
+    @capability(
+        "archive.delete",
+        name="Delete Archived Replays",
+        domain="archive",
+        description="Delete one match, one profile's matches, or all archived replays from disk and downloads.json, pruning empty folders.",
+    )
+    def delete_archived_replays(
+        self,
+        archive_dir: Optional[Path] = None,
+        *,
+        match_id: Optional[int] = None,
+        profile_id: Optional[int] = None,
+        delete_all: bool = False,
+        on_info: Optional[Callable[[str], None]] = None,
+        on_success: Optional[Callable[[str], None]] = None,
+        on_warning: Optional[Callable[[str], None]] = None,
+    ) -> ArchiveDeleteReport:
+        """Delete archived replay(s) from disk and remove their entries from downloads.json."""
+        return delete_archived_replays(
+            archive_dir=archive_dir or self.default_output_dir,
+            match_id=match_id,
+            profile_id=profile_id,
+            delete_all=delete_all,
             on_info=on_info,
             on_success=on_success,
             on_warning=on_warning,
