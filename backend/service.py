@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from .api import OpenDotaClient
+from .archive_filters import ArchiveFilterConfig, build_filter_config
 from .archive_manager import (
     ArchiveCheckReport,
     ArchiveCopyReport,
@@ -386,6 +387,26 @@ class DotaCoreService:
         )
 
     @capability(
+        "archive.filters",
+        name="Archive Match Filters",
+        domain="archive",
+        description="Resolve hero, game mode, lobby type, date, and stat filter criteria for session-scoped replay archiving.",
+    )
+    def get_heroes_map(self) -> dict[int, str]:
+        """Return hero ID-to-name mapping from cache or OpenDota constants."""
+        heroes_map, _items_map = self.api.load_game_constants()
+        return heroes_map
+
+    @capability("archive.filters")
+    def build_archive_filters(self, **kwargs: Any) -> ArchiveFilterConfig:
+        """Validate and resolve raw filter inputs into an ArchiveFilterConfig."""
+        heroes = kwargs.get("heroes") or ()
+        heroes_map = kwargs.pop("heroes_map", None)
+        if heroes and heroes_map is None:
+            heroes_map = self.get_heroes_map()
+        return build_filter_config(heroes_map=heroes_map, **kwargs)
+
+    @capability(
         "archive.matches",
         name="Archive Profile Replays",
         domain="archive",
@@ -400,6 +421,7 @@ class DotaCoreService:
         auto_decompress: bool = False,
         keep_archive: bool = False,
         auto_parse: bool = True,
+        filters: Optional[ArchiveFilterConfig] = None,
         stop_event: Optional[threading.Event] = None,
         on_info: Optional[Callable[[str], None]] = None,
         on_success: Optional[Callable[[str], None]] = None,
@@ -414,6 +436,7 @@ class DotaCoreService:
             auto_decompress=auto_decompress,
             keep_archive=keep_archive,
             auto_parse=auto_parse,
+            filters=filters,
             stop_event=stop_event,
             on_info=on_info,
             on_success=on_success,

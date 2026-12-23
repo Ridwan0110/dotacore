@@ -335,6 +335,11 @@ class OpenDotaClient:
                 deaths=item.get("deaths"),
                 assists=item.get("assists"),
                 hero_id=item.get("hero_id"),
+                duration_seconds=item.get("duration"),
+                game_mode_id=item.get("game_mode"),
+                lobby_type_id=item.get("lobby_type"),
+                party_size=item.get("party_size"),
+                leaver_status=item.get("leaver_status"),
             ))
 
         self._enrich_match_scores(summaries)

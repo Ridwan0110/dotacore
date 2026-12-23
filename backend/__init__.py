@@ -3,6 +3,14 @@
 from __future__ import annotations
 
 from .api import OpenDotaClient
+from .archive_filters import (
+    ArchiveFilterConfig,
+    FilterResult,
+    build_filter_config,
+    evaluate_archive_filters,
+    evaluate_match_filters,
+    evaluate_summary_filters,
+)
 from .archive_manager import (
     ArchiveCheckIssue,
     ArchiveCheckReport,
@@ -80,6 +88,7 @@ __all__ = [
     "ArchiveCopyItem",
     "ArchiveCopyReport",
     "ArchiveCycleReport",
+    "ArchiveFilterConfig",
     "ArchiveRepairItem",
     "ArchiveRepairReport",
     "BaseUI",
@@ -101,6 +110,7 @@ __all__ = [
     "DownloadRecord",
     "Downloader",
     "DownloadsStore",
+    "FilterResult",
     "FocusPressResult",
     "MatchArchiveTask",
     "MatchAutoAcceptTask",
@@ -126,11 +136,15 @@ __all__ = [
     "WindowControlError",
     "WorkflowEngine",
     "__version__",
+    "build_filter_config",
     "capability",
     "check_archive_store",
     "check_auto_accept_support",
     "collect_capability_specs",
     "copy_archived_replays",
+    "evaluate_archive_filters",
+    "evaluate_match_filters",
+    "evaluate_summary_filters",
     "export_manifest",
     "focus_dota_and_press_enter",
     "is_window_valid",

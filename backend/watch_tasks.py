@@ -8,6 +8,11 @@ import threading
 import time
 from typing import Any, Callable, Optional, Set, Tuple
 
+from .archive_filters import (
+    ArchiveFilterConfig,
+    evaluate_match_filters,
+    evaluate_summary_filters,
+)
 from .config import (
     ARCHIVE_INTERVAL_HOURS_DEFAULT,
     ARCHIVE_MATCH_LIMIT_DEFAULT,
@@ -276,6 +281,7 @@ class ArchiveCycleReport:
     checked: int = 0
     downloaded: int = 0
     skipped: int = 0
+    filtered: int = 0
     unavailable: int = 0
     failed: int = 0
 
@@ -289,6 +295,7 @@ def run_archive_cycle(
     auto_decompress: bool = False,
     keep_archive: bool = False,
     auto_parse: bool = True,
+    filters: Optional[ArchiveFilterConfig] = None,
     stop_event: Optional[threading.Event] = None,
     on_info: Optional[MessageCallback] = None,
     on_success: Optional[MessageCallback] = None,
@@ -327,6 +334,7 @@ def run_archive_cycle(
     checked = 0
     downloaded = 0
     skipped = 0
+    filtered = 0
     unavailable = 0
     failed = 0
 
@@ -341,8 +349,22 @@ def run_archive_cycle(
             skipped += 1
             continue
 
+        if filters is not None and not filters.is_empty:
+            stage1 = evaluate_summary_filters(summary, filters)
+            if not stage1.passed:
+                filtered += 1
+                emit_info(f"Skipping match {match_id}: filtered out ({stage1.summary}).")
+                continue
+
         try:
             match = service.fetch_match(match_id)
+
+            if filters is not None and not filters.is_empty:
+                stage2 = evaluate_match_filters(summary, match, filters)
+                if not stage2.passed:
+                    filtered += 1
+                    emit_info(f"Skipping match {match_id}: filtered out ({stage2.summary}).")
+                    continue
 
             if match.age_days > VALVE_EXPIRY_THRESHOLD_DAYS:
                 unavailable += 1
@@ -421,12 +443,14 @@ def run_archive_cycle(
         checked=checked,
         downloaded=downloaded,
         skipped=skipped,
+        filtered=filtered,
         unavailable=unavailable,
         failed=failed,
     )
     emit_info(
         f"Archive cycle complete for #{profile_id}: "
-        f"downloaded={downloaded}, skipped={skipped}, unavailable={unavailable}, failed={failed}."
+        f"downloaded={downloaded}, skipped={skipped}, filtered={filtered}, "
+        f"unavailable={unavailable}, failed={failed}."
     )
     return report
 
@@ -453,6 +477,7 @@ class MatchArchiveTask(WatchTask):
         auto_decompress: bool = False,
         keep_archive: bool = False,
         auto_parse: bool = True,
+        filters: Optional[ArchiveFilterConfig] = None,
         stop_event: Optional[threading.Event] = None,
         on_info: Optional[MessageCallback] = None,
         on_success: Optional[MessageCallback] = None,
@@ -469,6 +494,7 @@ class MatchArchiveTask(WatchTask):
         self.auto_decompress = bool(auto_decompress)
         self.keep_archive = bool(keep_archive)
         self.auto_parse = bool(auto_parse)
+        self.filters = filters
         self._stop_event = stop_event
         self._on_info = on_info
         self._on_success = on_success
@@ -483,6 +509,7 @@ class MatchArchiveTask(WatchTask):
             auto_decompress=self.auto_decompress,
             keep_archive=self.keep_archive,
             auto_parse=self.auto_parse,
+            filters=self.filters,
             stop_event=self._stop_event,
             on_info=self._on_info,
             on_success=self._on_success,

@@ -86,6 +86,30 @@ class PlayerMatchSummary:
     deaths: Optional[int] = None
     assists: Optional[int] = None
     hero_id: Optional[int] = None
+    duration_seconds: Optional[int] = None
+    game_mode_id: Optional[int] = None
+    lobby_type_id: Optional[int] = None
+    party_size: Optional[int] = None
+    leaver_status: Optional[int] = None
+
+    @property
+    def is_radiant(self) -> Optional[bool]:
+        if self.player_slot is None:
+            return None
+        return self.player_slot < 128
+
+    @property
+    def player_won(self) -> Optional[bool]:
+        side = self.is_radiant
+        if side is None or self.radiant_win is None:
+            return None
+        return side == self.radiant_win
+
+    @property
+    def kda_ratio(self) -> Optional[float]:
+        if self.kills is None or self.deaths is None or self.assists is None:
+            return None
+        return (self.kills + self.assists) / max(1, self.deaths)
 
     @property
     def winner_name(self) -> str:
