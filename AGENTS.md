@@ -27,6 +27,7 @@ Welcome to the **DotaCore** codebase. This guide provides AI agents and human de
 ### 0.2. Keeping `AGENTS.md` & Docs Up to Date (REMINDER)
 
 - **Update `AGENTS.md` whenever applicable on new changes**: If your work adds, removes, renames, or significantly alters files, CLI flags, configuration keys, environment variables, API endpoints, state schema, Docker behavior, or test/development workflows, update the relevant sections of `AGENTS.md` in the same task (or ask/report if out of scope).
+- **Auto-regenerate CLI args documentation on CLI changes**: Whenever you add, remove, rename, or modify any CLI flag, alias, default, help text, or usage example in `dotacore.build_parser()`, regenerate `docs/CLI Arguments.md` with `python scripts/generate_cli_docs.py` and verify `pytest tests/test_cli_docs.py` passes (see `docs/Agent Instructions/update_cli_docs.md`).
 - Keep `docs/VARIABLES.md` synchronized with any config or environment variable changes by following `docs/Agent Instructions/update_variables.md`.
 - Check `docs/Agent Instructions/` before running documentation or release-changelog tasks, as it contains task-specific playbooks.
 
@@ -80,12 +81,14 @@ dotacore/
 │   ├── test_app.py             # CLI application flow integration tests (matches & profile search)
 │   ├── test_service.py         # DotaCoreService, WorkflowEngine, and backend independence checks
 │   ├── test_capabilities.py    # Capability metadata, runtime probes, frontend alignment, doc drift
+│   ├── test_cli_docs.py        # CLI argument introspection, JSON manifest, and docs drift checks
 │   ├── test_log_watcher.py     # DotaLogParser, persistent-fd tailing, WatchEngine, MatchAutoAcceptTask
 │   ├── test_window_control.py  # Foreground safety gate, destroyed-window check, OS support probes
 │   ├── test_watch_cli.py       # CLI flag validation (--watch, --auto-accept-match, --restore-focus-on-match-accept)
 │   └── test_registry.py        # Plug-and-play UI registration and dispatch tests
 ├── scripts/
-│   └── generate_capabilities.py # Generates docs/Backend Capabilities.md or JSON manifest (--check/--json)
+│   ├── generate_capabilities.py # Generates docs/Backend Capabilities.md or JSON manifest (--check/--json)
+│   └── generate_cli_docs.py     # Generates docs/CLI Arguments.md or JSON manifest (--check/--json)
 ├── backend/                    # Independent backend package (zero frontend dependencies)
 │   ├── __init__.py             # Exports models, services, capabilities, exceptions, downloader, game-finder
 │   ├── capabilities.py         # @capability decorator, CapabilitySpec/Info, runtime probes, UI hook checks
@@ -133,6 +136,8 @@ dotacore/
   Central UI plugin registry. Allows registering new frontends (e.g. `register_ui("web", WebApp, capabilities=..., ui_class=...)`), validating declared capabilities against backend specs, building a coverage matrix via `get_capability_matrix()`, and launching them dynamically via `launch_ui()`.
 - **`scripts/generate_capabilities.py`**:
   Generates `docs/Backend Capabilities.md` from live backend annotations and frontend registrations. Supports `--check` (drift verification, enforced by `tests/test_capabilities.py`) and `--json` / `--check-runtime` (machine-readable manifest export).
+- **`scripts/generate_cli_docs.py`**:
+  Generates `docs/CLI Arguments.md` from `dotacore.build_parser()`. Supports `--check` (drift verification, enforced by `tests/test_cli_docs.py`) and `--json` (machine-readable CLI manifest export).
 - **`frontend/cli/ui.py`**:
   `TerminalUI` implements `BaseUI` for rich ANSI terminal rendering, player tables, profile match summaries, progress bars, and input prompts.
 - **`frontend/cli/app.py`**:
