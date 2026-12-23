@@ -16,11 +16,15 @@ import os
 from pathlib import Path
 from typing import List, Optional
 
-from backend.config import ARCHIVE_INTERVAL_HOURS_DEFAULT, ARCHIVE_MATCH_LIMIT_DEFAULT
-from backend.credentials import CredentialManager
+from backend.config import (
+    ARCHIVE_INTERVAL_HOURS_DEFAULT,
+    ARCHIVE_MATCH_LIMIT_DEFAULT,
+    SUPPORTED_API_PROVIDERS,
+)
 from backend.service import DotaCoreService
 from frontend import TerminalUI, launch_ui, list_uis
 from frontend.cli.archives import ArchivesCLI
+from frontend.cli.config_cli import ConfigCLI, known_config_choices
 from frontend.cli.credentials import CredentialsCLI, known_credential_choices
 from frontend.cli.watcher import MatchWatchRunner
 
@@ -46,6 +50,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=list_uis(),
         default=os.environ.get("DOTACORE_UI", "cli"),
         help="Frontend interface to launch (default: cli)",
+    )
+    parser.add_argument(
+        "--provider",
+        choices=SUPPORTED_API_PROVIDERS,
+        default=None,
+        help="One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml)",
     )
 
     match_group = parser.add_argument_group("match lookup & replays")
@@ -173,6 +183,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         default=argparse.SUPPRESS,
         help="Root directory for archived replays and downloads.json (default: ./replays)",
+    )
+    archive_dir_parent.add_argument(
+        "--provider",
+        choices=SUPPORTED_API_PROVIDERS,
+        default=argparse.SUPPRESS,
+        help="One-shot API provider override for this archive command",
     )
 
     archive_parser = subparsers.add_parser(
@@ -633,6 +649,103 @@ def build_parser() -> argparse.ArgumentParser:
         help="Backend to delete from: all, keyring, or vault (default: all)",
     )
 
+    config_path_parent = argparse.ArgumentParser(add_help=False)
+    config_path_parent.add_argument(
+        "--config-path",
+        metavar="PATH",
+        type=str,
+        default=argparse.SUPPRESS,
+        help="Override path to the user config file (default: ~/.dotacore/config.yaml)",
+    )
+
+    config_parser = subparsers.add_parser(
+        "config",
+        aliases=["cfg"],
+        parents=[config_path_parent],
+        help="View or update persistent DotaCore settings (e.g. api.provider)",
+        description=(
+            "Manage persistent non-secret DotaCore configuration stored in "
+            "~/.dotacore/config.yaml (powered by redu_config_manager)."
+        ),
+        epilog=(
+            "Examples:\n"
+            "  python dotacore.py config list\n"
+            "  python dotacore.py config get api.provider\n"
+            "  python dotacore.py config set api.provider stratz\n"
+            "  python dotacore.py config unset api.provider"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    config_subparsers = config_parser.add_subparsers(
+        dest="config_command",
+        title="config commands",
+        metavar="ACTION",
+    )
+    cfg_choices = known_config_choices()
+
+    cfg_get_parser = config_subparsers.add_parser(
+        "get",
+        parents=[config_path_parent],
+        help="Read the effective value of a configuration key",
+        description="Display the effective value and active source (env, config, or default).",
+    )
+    cfg_get_parser.add_argument(
+        "key",
+        choices=cfg_choices,
+        metavar="KEY",
+        help=f"Configuration key ({', '.join(cfg_choices)})",
+    )
+    cfg_get_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print output as machine-readable JSON",
+    )
+
+    cfg_set_parser = config_subparsers.add_parser(
+        "set",
+        parents=[config_path_parent],
+        help="Validate and persist a configuration key value",
+        description="Save a setting in ~/.dotacore/config.yaml (or --config-path).",
+    )
+    cfg_set_parser.add_argument(
+        "key",
+        choices=cfg_choices,
+        metavar="KEY",
+        help=f"Configuration key ({', '.join(cfg_choices)})",
+    )
+    cfg_set_parser.add_argument(
+        "value",
+        metavar="VALUE",
+        help="Value to assign to the configuration key",
+    )
+
+    cfg_unset_parser = config_subparsers.add_parser(
+        "unset",
+        aliases=["reset", "delete"],
+        parents=[config_path_parent],
+        help="Remove a saved setting so it reverts to its built-in default",
+        description="Delete a key from ~/.dotacore/config.yaml without changing env vars.",
+    )
+    cfg_unset_parser.add_argument(
+        "key",
+        choices=cfg_choices,
+        metavar="KEY",
+        help=f"Configuration key ({', '.join(cfg_choices)})",
+    )
+
+    cfg_list_parser = config_subparsers.add_parser(
+        "list",
+        aliases=["ls"],
+        parents=[config_path_parent],
+        help="List all known configuration keys and their effective values",
+        description="Show effective values, defaults, active source, and env var overrides.",
+    )
+    cfg_list_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print output as machine-readable JSON",
+    )
+
     return parser
 
 
@@ -821,7 +934,32 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
         parser.error(f"Unknown credentials command: {cred_action}")
 
-    api_key = CredentialManager().get_secret("opendota_api_key")
+    if getattr(args, "command", None) in ("config", "cfg"):
+        cfg_action = getattr(args, "config_command", None)
+        cfg_path_val = getattr(args, "config_path", None)
+        cfg_path = Path(cfg_path_val) if cfg_path_val else None
+
+        if cfg_action is None:
+            cfg_parser = _get_subparser(parser, "config")
+            if cfg_parser is not None:
+                cfg_parser.print_help()
+            else:
+                parser.print_help()
+            return 0
+
+        ui = TerminalUI()
+        cfg_cli = ConfigCLI(ui=ui, config_path=cfg_path)
+        if cfg_action == "get":
+            return cfg_cli.get_command(args.key, as_json=args.json)
+        if cfg_action == "set":
+            return cfg_cli.set_command(args.key, args.value)
+        if cfg_action in ("unset", "reset", "delete"):
+            return cfg_cli.unset_command(args.key)
+        if cfg_action in ("list", "ls"):
+            return cfg_cli.list_command(as_json=args.json)
+        parser.error(f"Unknown config command: {cfg_action}")
+
+    selected_provider: Optional[str] = getattr(args, "provider", None)
 
     if getattr(args, "command", None) in ("archive", "archives", "replay", "replays"):
         archive_action = getattr(args, "archive_command", None)
@@ -886,7 +1024,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 parser.error("--archive-dir requires an archive action or --profile --watch.")
 
             ui = TerminalUI()
-            service = DotaCoreService(api_key=api_key)
+            service = DotaCoreService(provider_name=selected_provider)
             archive_filters = None
             if active_filter_flags:
                 try:
@@ -954,7 +1092,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             parser.error(f"--no-parse cannot be used with 'archive {archive_action}'.")
 
         ui = TerminalUI()
-        service = DotaCoreService(api_key=api_key)
+        service = DotaCoreService(provider_name=selected_provider)
         archives_cli = ArchivesCLI(
             ui=ui,
             service=service,
@@ -1004,7 +1142,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.watch:
         ui = TerminalUI()
-        service = DotaCoreService(api_key=api_key)
+        service = DotaCoreService(provider_name=selected_provider)
         runner = MatchWatchRunner(
             ui=ui,
             service=service,
@@ -1018,15 +1156,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.ui != "cli":
         result = launch_ui(
             name=args.ui,
-            api_key=api_key,
             profile_id=args.profile_id,
             match_id=args.match_id,
+            provider_name=selected_provider,
         )
         return result if isinstance(result, int) and not isinstance(result, bool) else 0
 
     result = launch_ui(
         name="cli",
-        api_key=api_key,
         profile_id=args.profile_id,
         match_id=args.match_id,
         limit=args.limit if args.limit is not None else 10,
@@ -1039,6 +1176,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         keep_archive=args.keep_archive,
         auto_parse=not args.no_parse,
         force=args.force,
+        provider_name=selected_provider,
     )
     return result if isinstance(result, int) and not isinstance(result, bool) else 0
 

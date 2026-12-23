@@ -8,6 +8,7 @@ from typing import Optional, Union
 
 from backend.config import VALVE_EXPIRY_THRESHOLD_DAYS
 from backend.exceptions import (
+    AuthenticationError,
     DotaCoreError,
     MatchNotFoundError,
     NetworkError,
@@ -58,6 +59,7 @@ class CLIApp:
             "archive.copy",
             "archive.delete",
             "credentials.manage",
+            "config.manage",
         }
     )
 
@@ -78,9 +80,10 @@ class CLIApp:
         keep_archive: bool = False,
         auto_parse: bool = True,
         force: bool = False,
+        provider_name: Optional[str] = None,
     ):
         self.ui = TerminalUI()
-        self.service = DotaCoreService(api_key=api_key)
+        self.service = DotaCoreService(api_key=api_key, provider_name=provider_name)
         self.profile_id = profile_id
         self.match_id = match_id
         self.limit = limit
@@ -158,17 +161,30 @@ class CLIApp:
                 limit=self.limit,
                 offset=self.offset,
             )
+        except AuthenticationError as exc:
+            self.ui.print_error(str(exc))
+            if exc.hint:
+                self.ui.print_info(exc.hint)
+            return 1
         except ProfileNotFoundError as exc:
             self.ui.print_error(str(exc))
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return 1
         except RateLimitExceededError as exc:
             self.ui.print_warning(str(exc))
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return 1
         except NetworkError as exc:
             self.ui.print_error(f"Network error: {exc}")
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return 1
         except DotaCoreError as exc:
             self.ui.print_error(f"Error fetching player matches: {exc}")
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return 1
 
         if not matches:
@@ -196,20 +212,34 @@ class CLIApp:
             self.ui.print_error(f"Invalid match ID or URL: {self.match_id}")
             return 1
 
-        self.ui.print_info(f"Looking up match {parsed_match_id} on OpenDota...")
+        provider_label = self.service.provider_display_name
+        self.ui.print_info(f"Looking up match {parsed_match_id} on {provider_label}...")
         try:
             match = self.service.fetch_match(parsed_match_id)
+        except AuthenticationError as exc:
+            self.ui.print_error(str(exc))
+            if exc.hint:
+                self.ui.print_info(exc.hint)
+            return 1
         except MatchNotFoundError as exc:
             self.ui.print_error(str(exc))
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return 1
         except RateLimitExceededError as exc:
             self.ui.print_warning(str(exc))
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return 1
         except NetworkError as exc:
             self.ui.print_error(f"Network error: {exc}")
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return 1
         except DotaCoreError as exc:
             self.ui.print_error(f"Error fetching match: {exc}")
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return 1
 
         self.ui.display_match_card(match)
@@ -294,11 +324,17 @@ class CLIApp:
                 f"Watch in-game via Watch -> Downloaded or console command: playdemo replays/{demo_name}"
             )
 
-    def _obtain_replay_source(self, match: MatchDetails) -> Optional[ReplaySource]:
-        """Resolve Valve replay coordinates, auto-requesting OpenDota parse unless disabled."""
-        replay_source = self.service.resolve_replay_source(match)
-        if replay_source is not None:
-            return replay_source
+    def _obtain_replay_source(
+        self,
+        match: MatchDetails,
+        *,
+        initial_resolved: bool = False,
+    ) -> Optional[ReplaySource]:
+        """Resolve Valve replay coordinates, auto-requesting provider parse unless disabled."""
+        if not initial_resolved:
+            replay_source = self.service.resolve_replay_source(match, on_info=self.ui.print_info)
+            if replay_source is not None:
+                return replay_source
 
         self.ui.print_warning("Replay server cluster info is not yet registered for this match.")
 
@@ -309,35 +345,43 @@ class CLIApp:
             )
             return None
 
+        provider_label = self.service.provider_display_name
         if not self.auto_parse:
             self.ui.print_error(
-                "Skipping OpenDota parse request (--no-parse). Replay coordinates are unavailable."
+                f"Skipping {provider_label} parse request (--no-parse). Replay coordinates are unavailable."
             )
             return None
 
         try:
             job_id = self.service.trigger_parse_job(match.match_id)
-            self.ui.print_info(f"Parse job #{job_id} enqueued on OpenDota.")
+            self.ui.print_info(f"Parse job #{job_id} enqueued on {provider_label}.")
             self.service.wait_for_parse(job_id, tick_callback=self.ui.render_parse_tick)
             sys.stdout.write("\n")
             sys.stdout.flush()
             self.ui.print_success("Match parsing finished! Refreshing match details...")
 
             refreshed_match = self.service.fetch_match(match.match_id)
-            replay_source = self.service.resolve_replay_source(refreshed_match)
+            replay_source = self.service.resolve_replay_source(
+                refreshed_match,
+                on_info=self.ui.print_info,
+            )
             if not replay_source:
                 self.ui.print_error(
-                    "OpenDota finished parsing, but Valve replay coordinates remain unavailable."
+                    f"{provider_label} finished parsing, but Valve replay coordinates remain unavailable."
                 )
                 return None
             return replay_source
-        except ParseTimeoutError:
+        except ParseTimeoutError as exc:
             sys.stdout.write("\n")
             sys.stdout.flush()
             self.ui.print_warning("Parse request took longer than expected. Please try again later.")
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return None
         except DotaCoreError as exc:
             self.ui.print_error(f"Failed to parse match: {exc}")
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return None
 
     def _try_reuse_archived_replay(
@@ -431,7 +475,7 @@ class CLIApp:
 
         # If replay coordinates are already available locally and the target file exists,
         # skip without hitting Valve CDN (unless --force is specified).
-        cached_source = self.service.resolve_replay_source(match)
+        cached_source = self.service.resolve_replay_source(match, on_info=self.ui.print_info)
         if cached_source is not None:
             expected_file = self._expected_target_file(target_dir, cached_source)
             if expected_file.is_file() and expected_file.stat().st_size > 0 and not self.force:
@@ -456,7 +500,7 @@ class CLIApp:
             )
             return 1
 
-        replay_source = cached_source or self._obtain_replay_source(match)
+        replay_source = cached_source or self._obtain_replay_source(match, initial_resolved=True)
         if replay_source is None:
             return 1
 
@@ -547,6 +591,7 @@ def run_cli(
     keep_archive: bool = False,
     auto_parse: bool = True,
     force: bool = False,
+    provider_name: Optional[str] = None,
 ) -> int:
     """Convenience launcher for the non-interactive CLI application."""
     app = CLIApp(
@@ -564,5 +609,6 @@ def run_cli(
         keep_archive=keep_archive,
         auto_parse=auto_parse,
         force=force,
+        provider_name=provider_name,
     )
     return app.start()

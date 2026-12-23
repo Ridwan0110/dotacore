@@ -413,5 +413,5 @@ class TerminalUI(BaseUI):
         """Show parse waiting indicator."""
         spinner_chars = ["|", "/", "-", "\\"]
         char = spinner_chars[(elapsed_sec // 2) % len(spinner_chars)]
-        sys.stdout.write(f"\r [{Style.CYAN}{char}{Style.RESET}] Waiting for OpenDota parse queue... ({elapsed_sec}s)")
+        sys.stdout.write(f"\r [{Style.CYAN}{char}{Style.RESET}] Waiting for provider parse queue... ({elapsed_sec}s)")
         sys.stdout.flush()
