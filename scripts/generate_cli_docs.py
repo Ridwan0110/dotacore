@@ -109,21 +109,13 @@ def _serialize_action(action: argparse.Action) -> Dict[str, Any]:
     }
 
 
-def collect_cli_spec() -> Dict[str, Any]:
-    """Introspect dotacore.build_parser() into a deterministic spec dictionary."""
-    prev_ui = os.environ.pop("DOTACORE_UI", None)
-    try:
-        parser = dotacore.build_parser()
-    finally:
-        if prev_ui is not None:
-            os.environ["DOTACORE_UI"] = prev_ui
-
+def _serialize_parser_groups(parser: argparse.ArgumentParser) -> List[Dict[str, Any]]:
     groups: List[Dict[str, Any]] = []
     for group in parser._action_groups:
         actions = [
             _serialize_action(action)
             for action in group._group_actions
-            if action.help is not argparse.SUPPRESS
+            if action.help is not argparse.SUPPRESS and not isinstance(action, argparse._SubParsersAction)
         ]
         if not actions:
             continue
@@ -134,15 +126,82 @@ def collect_cli_spec() -> Dict[str, Any]:
                 "arguments": actions,
             }
         )
+    return groups
+
+
+def _serialize_subcommands(parser: argparse.ArgumentParser) -> List[Dict[str, Any]]:
+    """Recursively serialize argparse subparsers in deterministic order."""
+    subcommands: List[Dict[str, Any]] = []
+    for action in parser._actions:
+        if not isinstance(action, argparse._SubParsersAction):
+            continue
+        help_by_name = {
+            sub_action.dest: (sub_action.help or "")
+            for sub_action in action._choices_actions
+        }
+        for name, subparser in action.choices.items():
+            subcommands.append(
+                {
+                    "name": name,
+                    "help": " ".join(help_by_name.get(name, "").split()),
+                    "description": (subparser.description or "").strip(),
+                    "groups": _serialize_parser_groups(subparser),
+                    "subcommands": _serialize_subcommands(subparser),
+                }
+            )
+    return subcommands
+
+
+def collect_cli_spec() -> Dict[str, Any]:
+    """Introspect dotacore.build_parser() into a deterministic spec dictionary."""
+    prev_ui = os.environ.pop("DOTACORE_UI", None)
+    try:
+        parser = dotacore.build_parser()
+    finally:
+        if prev_ui is not None:
+            os.environ["DOTACORE_UI"] = prev_ui
 
     return {
         "schema_version": 1,
         "program": parser.prog,
         "description": (parser.description or "").strip(),
-        "groups": groups,
+        "groups": _serialize_parser_groups(parser),
+        "subcommands": _serialize_subcommands(parser),
         "examples": _extract_examples(parser.epilog),
         "exit_codes": list(EXIT_CODES),
     }
+
+
+def _render_subcommands_md(
+    lines: List[str],
+    subcommands: List[Dict[str, Any]],
+    prefix: str = "dotacore.py",
+    heading_level: int = 3,
+) -> None:
+    hashes = "#" * min(heading_level, 6)
+    for sub in subcommands:
+        full_cmd = f"{prefix} {sub['name']}"
+        lines.append(f"{hashes} `{full_cmd}`")
+        lines.append("")
+        summary = sub.get("description") or sub.get("help")
+        if summary:
+            lines.append(summary)
+            lines.append("")
+        for group in sub.get("groups", []):
+            if not group["arguments"]:
+                continue
+            lines.append(f"**{group['title']}**")
+            lines.append("")
+            lines.append("| Flags | Value | Default | Description |")
+            lines.append("| --- | --- | --- | --- |")
+            for arg in group["arguments"]:
+                flags_md = ", ".join(f"`{f}`" for f in arg["flags"])
+                desc_md = _escape_md(arg["help"]) if arg["help"] else "—"
+                lines.append(f"| {flags_md} | {arg['value']} | {arg['default_display']} | {desc_md} |")
+            lines.append("")
+        nested = sub.get("subcommands", [])
+        if nested:
+            _render_subcommands_md(lines, nested, prefix=full_cmd, heading_level=heading_level + 1)
 
 
 def render_markdown(spec: Dict[str, Any]) -> str:
@@ -188,6 +247,10 @@ def render_markdown(spec: Dict[str, Any]) -> str:
             desc_md = _escape_md(arg["help"]) if arg["help"] else "—"
             lines.append(f"| {flags_md} | {value_md} | {default_md} | {desc_md} |")
         lines.append("")
+
+    if spec.get("subcommands"):
+        lines.extend(["## Subcommands", ""])
+        _render_subcommands_md(lines, spec["subcommands"], prefix="dotacore.py")
 
     if spec["examples"]:
         lines.extend(["## Examples", "", "```bash"])
