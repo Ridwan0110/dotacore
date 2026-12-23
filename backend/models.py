@@ -226,6 +226,7 @@ class ReplaySource:
     url: str
     cluster: Optional[int] = None
     replay_salt: Optional[int] = None
+    note: Optional[str] = None
 
     @property
     def archive_filename(self) -> str:

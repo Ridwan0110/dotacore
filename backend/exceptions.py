@@ -1,5 +1,18 @@
+from __future__ import annotations
+
+from typing import Optional
+
+
 class DotaCoreError(Exception):
     """Base exception for all DotaCore operations."""
+
+    def __init__(self, message: str = "", *, hint: Optional[str] = None):
+        super().__init__(message)
+        self.hint = hint
+
+
+class AuthenticationError(DotaCoreError):
+    """Raised when an API provider rejects or lacks required authentication credentials."""
 
 
 class MatchNotFoundError(DotaCoreError):
