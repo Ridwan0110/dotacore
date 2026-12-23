@@ -267,5 +267,5 @@ register_ui(
     CLIApp,
     capabilities=CLIApp.capabilities,
     ui_class=TerminalUI,
-    description="Interactive ANSI command-line interface.",
+    description="Non-interactive ANSI command-line interface.",
 )

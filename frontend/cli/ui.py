@@ -12,8 +12,10 @@ from .styles import Style, paint
 
 class TerminalUI(BaseUI):
     """
-    Interactive command-line interface utilities and display widgets.
-    Implements backend.interfaces.BaseUI for plug-and-play CLI integration.
+    Command-line interface display widgets and input helpers.
+    Implements backend.interfaces.BaseUI for plug-and-play frontend integration.
+    Note: The non-interactive CLI does not invoke prompt_* methods; they are retained
+    for BaseUI compatibility and upcoming interactive TUI/GUI frontends.
     """
 
     @staticmethod
@@ -21,7 +23,6 @@ class TerminalUI(BaseUI):
         banner = f"""
 {Style.CYAN}{Style.BOLD}======================================================================
   [+] DOTACORE
-      Interactive Match Archive & Scoreboard Client
 ======================================================================{Style.RESET}"""
         print(banner)
 
@@ -295,7 +296,7 @@ class TerminalUI(BaseUI):
         print(f" {paint('Mode:', Style.BOLD)}      {match.game_mode_name} ({match.lobby_type_name})")
         print(f" {paint('Duration:', Style.BOLD)}  {match.duration_formatted}")
         print(f" {paint('Played:', Style.BOLD)}    {match.relative_age_display}")
-        print(f"{border}\\n")
+        print(f"{border}\n")
 
     @classmethod
     def display_scoreboard(cls, match: MatchDetails) -> None:
