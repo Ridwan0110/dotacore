@@ -244,12 +244,12 @@ def test_archive_copy_single_and_all(tmp_path: Path, capsys):
     _rec1, p1 = _seed_record(store, profile_id=111, match_id=4001, payload=bz2.compress(raw_1))
     _rec2, p2 = _seed_record(store, profile_id=111, match_id=4002, payload=bz2.compress(raw_2))
 
-    # Copy single match -> decompresses into target, leaves archive intact
+    # Copy single match via `cp` alias -> decompresses into target, leaves archive intact
     assert (
         dotacore.main(
             [
                 "archive",
-                "copy",
+                "cp",
                 "--match-id",
                 "4001",
                 "--archive-dir",
@@ -299,3 +299,69 @@ def test_archive_copy_single_and_all(tmp_path: Path, capsys):
         )
         == 1
     )
+
+
+def test_archive_delete_validation_single_profile_all_and_stale(tmp_path: Path, capsys):
+    store = DownloadsStore(root_dir=tmp_path)
+    _rec1, p1 = _seed_record(store, profile_id=111, match_id=5001)
+    _rec2, p2 = _seed_record(store, profile_id=111, match_id=5002)
+    _rec3, p3 = _seed_record(store, profile_id=222, match_id=5003)
+    # Stale record whose file was already removed externally
+    _rec4, p4 = _seed_record(store, profile_id=222, match_id=5004)
+    p4.unlink()
+
+    # Mutually exclusive target validation
+    with pytest.raises(SystemExit) as exc:
+        dotacore.main(["archive", "delete"])
+    assert exc.value.code == 2
+    with pytest.raises(SystemExit) as exc:
+        dotacore.main(["archive", "del", "--match-id", "5001", "--all"])
+    assert exc.value.code == 2
+
+    # Delete single match via `del` alias
+    assert (
+        dotacore.main(
+            ["archive", "del", "--match-id", "5001", "--archive-dir", str(tmp_path), "--json"]
+        )
+        == 0
+    )
+    res_single = json.loads(capsys.readouterr().out)
+    assert res_single["deleted"] == 1
+    assert res_single["records_removed"] == 1
+    assert res_single["freed_bytes"] > 0
+    assert not p1.exists()
+    assert not p1.parent.exists()  # empty match folder pruned
+    assert store.get(5001) is None
+
+    # Delete by profile
+    assert (
+        dotacore.main(
+            ["archive", "delete", "--profile", "111", "--archive-dir", str(tmp_path), "--json"]
+        )
+        == 0
+    )
+    res_profile = json.loads(capsys.readouterr().out)
+    assert res_profile["deleted"] == 1
+    assert not p2.exists()
+    assert not (tmp_path / "111").exists()  # empty profile folder pruned
+
+    # Delete missing match returns exit code 1
+    assert (
+        dotacore.main(["archive", "delete", "--match-id", "999999", "--archive-dir", str(tmp_path)])
+        == 1
+    )
+    capsys.readouterr()
+
+    # Delete --all removes remaining file AND stale record
+    assert (
+        dotacore.main(["archive", "delete", "--all", "--archive-dir", str(tmp_path), "--json"])
+        == 0
+    )
+    res_all = json.loads(capsys.readouterr().out)
+    assert res_all["deleted"] == 1
+    assert res_all["records_removed"] == 2
+    assert res_all["failed"] == 0
+    assert not p3.exists()
+    assert not (tmp_path / "222").exists()
+    assert store.list_records() == []
+    assert (tmp_path / "downloads.json").is_file()
