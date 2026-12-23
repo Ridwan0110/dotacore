@@ -120,6 +120,9 @@ python dotacore.py archive check --json
 python dotacore.py archive repair
 python dotacore.py archive copy --match-id 9032315904
 python dotacore.py archive copy --all
+python dotacore.py archive delete --match-id 9032315904
+python dotacore.py archive del --profile 86745124
+python dotacore.py archive delete --all
 ```
 
 #### `dotacore.py archive list` (alias: `ls`)
@@ -160,7 +163,7 @@ Run integrity check internally and attempt to fix detected archive issues.
 | `--no-parse` | flag | — | Do not request/wait for an OpenDota parse job when re-downloading missing replays |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
-#### `dotacore.py archive copy`
+#### `dotacore.py archive copy` (alias: `cp`)
 
 Copy or decompress one or all archived replays without modifying the archive store.
 
@@ -176,6 +179,21 @@ Copy or decompress one or all archived replays without modifying the archive sto
 | `--output-dir`, `-o` | `DIR` | — | Copy replay(s) to a custom directory instead of Dota 2's replays folder |
 | `--no-decompress` | flag | `False` | Copy compressed archive files as-is without decompressing to .dem |
 | `--force`, `-f` | flag | `False` | Overwrite existing replay files in the destination folder |
+
+#### `dotacore.py archive delete` (alias: `del`)
+
+Delete one match, one profile's matches, or all archived replays and prune empty folders.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
+| `--match-id`, `--match`, `-m` | `ID_OR_URL` | — | Match ID or URL of the archived replay to delete |
+| `--profile`, `-p` | `ID_OR_URL` | — | Delete all archived replays for this player Profile ID, Steam64 ID, or URL |
+| `--all` | flag | `False` | Delete all archived replays tracked in downloads.json |
+| `--json` | flag | `False` | Print output as machine-readable JSON |
 
 ## Examples
 

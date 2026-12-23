@@ -120,6 +120,9 @@ python dotacore.py archive check [--json]
 python dotacore.py archive repair [--no-parse] [--json]
 python dotacore.py archive copy --match-id <match_id>
 python dotacore.py archive copy --all [--no-decompress] [--force]
+python dotacore.py archive delete --match-id <match_id> [--json]  # alias: del
+python dotacore.py archive delete --profile <id_or_url> [--json]
+python dotacore.py archive delete --all [--json]
 ```
 
 > **Note:** On Windows, auto-accept uses stdlib `ctypes` (no extra dependencies) and verifies Dota 2 is in the foreground before sending `Enter`. On Linux it uses `xdotool` (X11); on macOS it uses `osascript` (requires Accessibility permission).

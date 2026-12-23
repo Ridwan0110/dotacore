@@ -65,7 +65,7 @@ dotacore/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml              # GitHub Actions matrix CI (Ubuntu, Windows, macOS across Python 3.11–3.15)
-├── dotacore.py                 # Application entry point; strict non-interactive CLI flags and `archive` subcommand (-p <id> --watch, list, check, repair, copy)
+├── dotacore.py                 # Application entry point; strict non-interactive CLI flags and `archive` subcommand (-p <id> --watch, list, check, repair, copy, delete)
 ├── README.md                   # User-facing documentation and Dota 2 console instructions
 ├── requirements.txt            # Package dependencies (requests, zstandard for Python < 3.14)
 ├── requirements-dev.txt        # Development dependencies (pytest)
@@ -84,7 +84,7 @@ dotacore/
 │   ├── test_cli_docs.py        # CLI argument introspection, JSON manifest, and docs drift checks
 │   ├── test_archive_matches.py # DownloadsStore, MatchArchiveTask, run_archive_cycle, local reuse
 │   ├── test_archive_filters.py # ArchiveFilterConfig, two-stage evaluation, CLI filter validation
-│   ├── test_archives_subcommand.py # archive (-p --watch, list|check|repair|copy) & archive_manager tests
+│   ├── test_archives_subcommand.py # archive (-p --watch, list|check|repair|copy|delete) & archive_manager tests
 │   ├── test_log_watcher.py     # DotaLogParser, persistent-fd tailing, WatchEngine, MatchAutoAcceptTask
 │   ├── test_window_control.py  # Foreground safety gate, destroyed-window check, OS support probes
 │   ├── test_watch_cli.py       # CLI flag validation (--watch, --auto-accept-match, --restore-focus-on-match-accept)
@@ -118,7 +118,7 @@ dotacore/
 │   └── cli/                    # CLI frontend implementation
 │       ├── __init__.py
 │       ├── app.py              # CLIApp / DotaCoreApp runner
-│       ├── archives.py         # ArchivesCLI handler for `archive list|check|repair|copy`
+│       ├── archives.py         # ArchivesCLI handler for `archive list|check|repair|copy|delete`
 │       ├── styles.py           # ANSI color styles and text painter
 │       ├── ui.py               # TerminalUI implementing BaseUI
 │       ├── watcher.py          # MatchWatchRunner wiring CLI watch flags into WatchEngine

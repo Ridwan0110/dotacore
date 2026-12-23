@@ -26,6 +26,7 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `archive.store` | `archive` | `stable` | `get_downloads_store`, `find_archived_replay`, `record_downloaded_replay`, `list_archived_replays` | No |
 | `archive.maintenance` | `archive` | `stable` | `check_archives`, `repair_archives` | No |
 | `archive.copy` | `archive` | `stable` | `copy_archived_replays` | No |
+| `archive.delete` | `archive` | `stable` | `delete_archived_replays` | No |
 | `archive.filters` | `archive` | `stable` | `get_heroes_map`, `build_archive_filters` | No |
 | `archive.matches` | `archive` | `stable` | `archive_profile_matches` | No |
 
@@ -49,6 +50,7 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `archive.store` | `supported` |
 | `archive.maintenance` | `supported` |
 | `archive.copy` | `supported` |
+| `archive.delete` | `supported` |
 | `archive.filters` | `supported` |
 | `archive.matches` | `supported` |
 
@@ -227,6 +229,15 @@ Copy or decompress one or all archived replays into the Dota 2 replays folder (o
 - **Runtime probe attached:** No
 - **Methods:**
   - `copy_archived_replays(target_dir: Path, archive_dir: Optional[Path] = None, match_id: Optional[int] = None, copy_all: bool = False, auto_decompress: bool = True, force: bool = False, on_info: Optional[Callable[[str], None]] = None, on_success: Optional[Callable[[str], None]] = None, on_warning: Optional[Callable[[str], None]] = None) -> ArchiveCopyReport` — Copy (and optionally decompress) archived replay(s) to `target_dir`.
+
+#### `archive.delete` — Delete Archived Replays
+
+Delete one match, one profile's matches, or all archived replays from disk and downloads.json, pruning empty folders.
+
+- **Status:** `stable`
+- **Runtime probe attached:** No
+- **Methods:**
+  - `delete_archived_replays(archive_dir: Optional[Path] = None, match_id: Optional[int] = None, profile_id: Optional[int] = None, delete_all: bool = False, on_info: Optional[Callable[[str], None]] = None, on_success: Optional[Callable[[str], None]] = None, on_warning: Optional[Callable[[str], None]] = None) -> ArchiveDeleteReport` — Delete archived replay(s) from disk and remove their entries from downloads.json.
 
 #### `archive.filters` — Archive Match Filters
 
