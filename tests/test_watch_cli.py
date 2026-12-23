@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -33,7 +33,57 @@ def test_dry_run_without_auto_accept_errors(capsys):
     assert "--dry-run-auto-accept requires --auto-accept-match" in stderr
 
 
+def test_unknown_flag_errors(capsys):
+    with pytest.raises(SystemExit) as exc_info:
+        dotacore.main(["--downlaod-replay"])
+    assert exc_info.value.code == 2
+    assert "unrecognized arguments" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "argv, expected_msg",
+    [
+        (["--expanded-scoreboard"], "--expanded-scoreboard requires --match-id"),
+        (["--download-replay"], "--download-replay requires --match-id"),
+        (["-m", "9032315904", "--output-dir", "out"], "--output-dir requires --download-replay"),
+        (["-m", "9032315904", "--dota-path", "dota"], "--dota-path requires --download-replay"),
+        (["-m", "9032315904", "--keep-archive"], "--keep-archive requires --download-replay"),
+        (["-m", "9032315904", "--no-decompress"], "--no-decompress requires --download-replay"),
+        (["-m", "9032315904", "--no-parse"], "--no-parse requires --download-replay"),
+        (["-m", "9032315904", "--force"], "--force requires --download-replay"),
+        (
+            ["-m", "9032315904", "--download-replay", "--keep-archive", "--no-decompress"],
+            "--keep-archive cannot be used with --no-decompress",
+        ),
+        (["--limit", "5"], "--limit requires --profile"),
+        (["--offset", "10"], "--offset requires --profile"),
+        (["-p", "86745124", "--limit", "0"], "--limit must be at least 1"),
+        (["-p", "86745124", "--offset", "-1"], "--offset must be 0 or greater"),
+        (["-m", "9032315904", "-p", "86745124"], "cannot be used together"),
+        (["-m", "9032315904", "--watch"], "cannot be used together"),
+        (["--dota-log-path", "console.log"], "--dota-log-path requires --watch"),
+    ],
+)
+def test_cli_flag_validation_errors(argv: list[str], expected_msg: str, capsys):
+    with pytest.raises(SystemExit) as exc_info:
+        dotacore.main(argv)
+    assert exc_info.value.code == 2
+    assert expected_msg in capsys.readouterr().err
+
+
+def test_legacy_match_alias_dispatches():
+    with patch("dotacore.launch_ui", return_value=0) as mock_launch:
+        code = dotacore.main(["--match", "9032315904", "--expanded-scoreboard"])
+    assert code == 0
+    kwargs = mock_launch.call_args.kwargs
+    assert kwargs["match_id"] == "9032315904"
+    assert kwargs["expanded_scoreboard"] is True
+    assert kwargs["download_replay"] is False
+
+
 def test_watch_with_no_tasks_warns_and_exits_nonzero():
+    from unittest.mock import MagicMock
+
     mock_ui = MagicMock()
     runner = MatchWatchRunner(ui=mock_ui, auto_accept_match=False)
     code = runner.run()
