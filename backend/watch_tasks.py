@@ -2,16 +2,24 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
+import threading
 import time
-from typing import Callable, Optional, Set, Tuple
+from typing import Any, Callable, Optional, Set, Tuple
 
 from .config import (
+    ARCHIVE_INTERVAL_HOURS_DEFAULT,
+    ARCHIVE_MATCH_LIMIT_DEFAULT,
     AUTO_ACCEPT_DELAY_SECONDS,
     AUTO_ACCEPT_MAX_RETRIES,
     AUTO_ACCEPT_RETRY_INTERVAL_SECONDS,
+    DEFAULT_REPLAY_DIR,
+    VALVE_EXPIRY_THRESHOLD_DAYS,
     WATCH_POLL_INTERVAL_SECONDS,
 )
+from .downloads_store import DownloadRecord, DownloadsStore, utc_now_iso
+from .exceptions import DotaCoreError, ParseTimeoutError
 from .log_watcher import DotaLogWatcher, DotaMatchEvent, DotaMatchEventType
 from .watch_engine import WatchTask
 from .window_control import FocusPressResult
@@ -258,3 +266,225 @@ class MatchAutoAcceptTask(WatchTask):
             self._emit_info(msg)
         else:
             self._emit_warning(msg)
+
+
+@dataclass(frozen=True)
+class ArchiveCycleReport:
+    """Summary counts from a single profile replay archive check."""
+
+    profile_id: int
+    checked: int = 0
+    downloaded: int = 0
+    skipped: int = 0
+    unavailable: int = 0
+    failed: int = 0
+
+
+def run_archive_cycle(
+    service: Any,
+    profile_id: int,
+    *,
+    archive_dir: Optional[Path] = None,
+    limit: int = ARCHIVE_MATCH_LIMIT_DEFAULT,
+    auto_decompress: bool = False,
+    keep_archive: bool = False,
+    auto_parse: bool = True,
+    stop_event: Optional[threading.Event] = None,
+    on_info: Optional[MessageCallback] = None,
+    on_success: Optional[MessageCallback] = None,
+    on_warning: Optional[MessageCallback] = None,
+) -> ArchiveCycleReport:
+    """
+    Scan a player's recent matches once and archive any downloadable replays into
+    `<archive_dir>/<profile_id>/<match_id>/` without copying to Dota 2.
+
+    Every downloaded replay is indexed in `<archive_dir>/downloads.json`.
+    """
+    root_dir = Path(archive_dir) if archive_dir is not None else DEFAULT_REPLAY_DIR
+    store = DownloadsStore(root_dir=root_dir)
+
+    def emit_info(msg: str) -> None:
+        if on_info is not None:
+            on_info(msg)
+
+    def emit_success(msg: str) -> None:
+        if on_success is not None:
+            on_success(msg)
+
+    def emit_warning(msg: str) -> None:
+        if on_warning is not None:
+            on_warning(msg)
+
+    emit_info(f"Checking recent matches for profile #{profile_id} (limit={limit})...")
+    summaries = service.fetch_player_matches(profile_id, limit=limit, offset=0)
+    if not summaries:
+        emit_warning(
+            f"No matches returned for profile #{profile_id}. "
+            "History may be private or empty."
+        )
+        return ArchiveCycleReport(profile_id=profile_id)
+
+    checked = 0
+    downloaded = 0
+    skipped = 0
+    unavailable = 0
+    failed = 0
+
+    for summary in summaries:
+        if stop_event is not None and stop_event.is_set():
+            break
+
+        match_id = summary.match_id
+        checked += 1
+
+        if store.has_match(match_id):
+            skipped += 1
+            continue
+
+        try:
+            match = service.fetch_match(match_id)
+
+            if match.age_days > VALVE_EXPIRY_THRESHOLD_DAYS:
+                unavailable += 1
+                emit_info(f"Match {match_id} is expired ({match.age_days:.0f}d old); skipping.")
+                continue
+
+            source = service.resolve_replay_source(match)
+            if source is None:
+                if not auto_parse:
+                    unavailable += 1
+                    emit_info(
+                        f"Match {match_id} has no replay info and --no-parse is set; skipping."
+                    )
+                    continue
+                emit_info(f"Match {match_id} missing replay info; requesting OpenDota parse...")
+                try:
+                    job_id = service.trigger_parse_job(match_id)
+                    service.wait_for_parse(job_id)
+                    refreshed = service.fetch_match(match_id)
+                    source = service.resolve_replay_source(refreshed)
+                except ParseTimeoutError:
+                    unavailable += 1
+                    emit_warning(f"Parse request timed out for match {match_id}; will retry next cycle.")
+                    continue
+                if source is None:
+                    unavailable += 1
+                    emit_warning(f"Replay coordinates still unavailable for match {match_id}.")
+                    continue
+
+            is_live, _file_size = service.check_valve_replay_status(source.url)
+            if not is_live:
+                unavailable += 1
+                emit_info(f"Match {match_id} replay is no longer hosted on Valve's CDN; skipping.")
+                continue
+
+            match_dir = store.match_directory(profile_id, match_id)
+            match_dir.mkdir(parents=True, exist_ok=True)
+            archive_path = match_dir / source.archive_filename
+
+            emit_info(f"Archiving match {match_id} -> {match_dir}")
+            service.download_replay(url=source.url, dest_path=archive_path)
+
+            final_file = archive_path
+            fmt = service.detect_format(archive_path)
+            decompressed = False
+
+            if auto_decompress:
+                final_file = service.decompress_replay(
+                    archive_file=archive_path,
+                    delete_archive=not keep_archive,
+                )
+                fmt = "dem" if final_file.name.endswith(".dem") else fmt
+                decompressed = final_file.name.endswith(".dem")
+
+            record = DownloadRecord(
+                match_id=match_id,
+                profile_id=profile_id,
+                file_path=store.make_relative_path(final_file),
+                filename=final_file.name,
+                archive_filename=source.archive_filename,
+                format=fmt,
+                decompressed=decompressed,
+                size_bytes=final_file.stat().st_size,
+                source_url=source.url,
+                downloaded_at=utc_now_iso(),
+            )
+            store.record(record)
+            downloaded += 1
+            emit_success(f"Archived match {match_id}: {final_file}")
+        except (DotaCoreError, OSError) as exc:
+            failed += 1
+            emit_warning(f"Failed archiving match {match_id}: {exc}")
+
+    report = ArchiveCycleReport(
+        profile_id=profile_id,
+        checked=checked,
+        downloaded=downloaded,
+        skipped=skipped,
+        unavailable=unavailable,
+        failed=failed,
+    )
+    emit_info(
+        f"Archive cycle complete for #{profile_id}: "
+        f"downloaded={downloaded}, skipped={skipped}, unavailable={unavailable}, failed={failed}."
+    )
+    return report
+
+
+class MatchArchiveTask(WatchTask):
+    """
+    Periodically monitors a player's recent matches and archives downloadable
+    replays to `<archive_dir>/<profile_id>/<match_id>/`.
+
+    WatchEngine executes the first tick immediately at startup and subsequent
+    ticks every `interval_hours` (default: 6 hours).
+    """
+
+    name = "archive_matches"
+
+    def __init__(
+        self,
+        service: Any,
+        profile_id: int,
+        *,
+        archive_dir: Optional[Path] = None,
+        interval_hours: float = ARCHIVE_INTERVAL_HOURS_DEFAULT,
+        limit: int = ARCHIVE_MATCH_LIMIT_DEFAULT,
+        auto_decompress: bool = False,
+        keep_archive: bool = False,
+        auto_parse: bool = True,
+        stop_event: Optional[threading.Event] = None,
+        on_info: Optional[MessageCallback] = None,
+        on_success: Optional[MessageCallback] = None,
+        on_warning: Optional[MessageCallback] = None,
+    ):
+        if interval_hours <= 0:
+            raise ValueError("interval_hours must be greater than 0.")
+        self.service = service
+        self.profile_id = int(profile_id)
+        self.archive_dir = Path(archive_dir) if archive_dir is not None else DEFAULT_REPLAY_DIR
+        self.interval_hours = float(interval_hours)
+        self.interval_seconds = self.interval_hours * 3600.0
+        self.limit = int(limit)
+        self.auto_decompress = bool(auto_decompress)
+        self.keep_archive = bool(keep_archive)
+        self.auto_parse = bool(auto_parse)
+        self._stop_event = stop_event
+        self._on_info = on_info
+        self._on_success = on_success
+        self._on_warning = on_warning
+
+    def tick(self) -> None:
+        run_archive_cycle(
+            service=self.service,
+            profile_id=self.profile_id,
+            archive_dir=self.archive_dir,
+            limit=self.limit,
+            auto_decompress=self.auto_decompress,
+            keep_archive=self.keep_archive,
+            auto_parse=self.auto_parse,
+            stop_event=self._stop_event,
+            on_info=self._on_info,
+            on_success=self._on_success,
+            on_warning=self._on_warning,
+        )

@@ -1,9 +1,18 @@
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import Any, Callable, Optional
 
 from .api import OpenDotaClient
+from .archive_manager import (
+    ArchiveCheckReport,
+    ArchiveCopyReport,
+    ArchiveRepairReport,
+    check_archive_store,
+    copy_archived_replays,
+    repair_archive_store,
+)
 from .capabilities import (
     CapabilityInfo,
     capability,
@@ -14,13 +23,19 @@ from .capabilities import (
     probe_zstd_support,
     resolve_capabilities,
 )
-from .config import DEFAULT_REPLAY_DIR, WATCH_IDLE_SLEEP_CAP_SECONDS
+from .config import (
+    ARCHIVE_MATCH_LIMIT_DEFAULT,
+    DEFAULT_REPLAY_DIR,
+    WATCH_IDLE_SLEEP_CAP_SECONDS,
+)
 from .downloader import Downloader
+from .downloads_store import DownloadRecord, DownloadsStore
 from .exceptions import ConsoleLogNotFoundError
 from .game_finder import DotaGameFinder
 from .log_watcher import DotaLogWatcher
 from .models import MatchDetails, PlayerMatchSummary, ReplaySource
 from .watch_engine import WatchEngine, WatchTask
+from .watch_tasks import ArchiveCycleReport, run_archive_cycle
 from .window_control import FocusPressResult, focus_dota_and_press_enter, restore_window_focus
 
 
@@ -269,6 +284,141 @@ class DotaCoreService:
     ) -> tuple[bool, str]:
         """Restore focus to a previously active window if it still exists."""
         return restore_window_focus(handle, dry_run=dry_run)
+
+    @capability(
+        "archive.store",
+        name="Local Replay Archive Store",
+        domain="archive",
+        description="Index, look up, and resolve locally archived replays using replays/downloads.json.",
+    )
+    def get_downloads_store(self, archive_dir: Optional[Path] = None) -> DownloadsStore:
+        """Return a DownloadsStore rooted at `archive_dir` (defaults to ./replays)."""
+        return DownloadsStore(root_dir=archive_dir or self.default_output_dir)
+
+    @capability("archive.store")
+    def find_archived_replay(
+        self,
+        match_id: int,
+        archive_dir: Optional[Path] = None,
+    ) -> Optional[tuple[DownloadRecord, Path]]:
+        """Look up a previously archived replay that still exists and is non-empty on disk."""
+        return self.get_downloads_store(archive_dir=archive_dir).find_existing_file(match_id)
+
+    @capability("archive.store")
+    def record_downloaded_replay(
+        self,
+        record: DownloadRecord,
+        archive_dir: Optional[Path] = None,
+    ) -> Path:
+        """Persist a DownloadRecord entry into downloads.json."""
+        return self.get_downloads_store(archive_dir=archive_dir).record(record)
+
+    @capability("archive.store")
+    def list_archived_replays(
+        self,
+        archive_dir: Optional[Path] = None,
+        profile_id: Optional[int] = None,
+    ) -> list[DownloadRecord]:
+        """List all archived replay records stored in downloads.json."""
+        return self.get_downloads_store(archive_dir=archive_dir).list_records(profile_id=profile_id)
+
+    @capability(
+        "archive.maintenance",
+        name="Check & Repair Archive Store",
+        domain="archive",
+        description="Verify archived replays listed in downloads.json against disk and repair missing, empty, mismatched, or untracked entries.",
+    )
+    def check_archives(self, archive_dir: Optional[Path] = None) -> ArchiveCheckReport:
+        """Validate archived replay records against files on disk."""
+        return check_archive_store(archive_dir=archive_dir or self.default_output_dir)
+
+    @capability("archive.maintenance")
+    def repair_archives(
+        self,
+        archive_dir: Optional[Path] = None,
+        *,
+        auto_parse: bool = True,
+        on_info: Optional[Callable[[str], None]] = None,
+        on_success: Optional[Callable[[str], None]] = None,
+        on_warning: Optional[Callable[[str], None]] = None,
+    ) -> ArchiveRepairReport:
+        """Check and repair archive store issues (re-index, update sizes, or re-download compressed replays)."""
+        return repair_archive_store(
+            service=self,
+            archive_dir=archive_dir or self.default_output_dir,
+            auto_parse=auto_parse,
+            on_info=on_info,
+            on_success=on_success,
+            on_warning=on_warning,
+        )
+
+    @capability(
+        "archive.copy",
+        name="Copy Archived Replays",
+        domain="archive",
+        description="Copy or decompress one or all archived replays into the Dota 2 replays folder (or a custom directory) without modifying the archive.",
+    )
+    def copy_archived_replays(
+        self,
+        target_dir: Path,
+        *,
+        archive_dir: Optional[Path] = None,
+        match_id: Optional[int] = None,
+        copy_all: bool = False,
+        auto_decompress: bool = True,
+        force: bool = False,
+        on_info: Optional[Callable[[str], None]] = None,
+        on_success: Optional[Callable[[str], None]] = None,
+        on_warning: Optional[Callable[[str], None]] = None,
+    ) -> ArchiveCopyReport:
+        """Copy (and optionally decompress) archived replay(s) to `target_dir`."""
+        return copy_archived_replays(
+            service=self,
+            target_dir=target_dir,
+            archive_dir=archive_dir or self.default_output_dir,
+            match_id=match_id,
+            copy_all=copy_all,
+            auto_decompress=auto_decompress,
+            force=force,
+            on_info=on_info,
+            on_success=on_success,
+            on_warning=on_warning,
+        )
+
+    @capability(
+        "archive.matches",
+        name="Archive Profile Replays",
+        domain="archive",
+        description="Scan a player profile's recent matches and archive downloadable replays into <archive_dir>/<profile_id>/<match_id>/.",
+    )
+    def archive_profile_matches(
+        self,
+        profile_id: int,
+        *,
+        archive_dir: Optional[Path] = None,
+        limit: int = ARCHIVE_MATCH_LIMIT_DEFAULT,
+        auto_decompress: bool = False,
+        keep_archive: bool = False,
+        auto_parse: bool = True,
+        stop_event: Optional[threading.Event] = None,
+        on_info: Optional[Callable[[str], None]] = None,
+        on_success: Optional[Callable[[str], None]] = None,
+        on_warning: Optional[Callable[[str], None]] = None,
+    ) -> ArchiveCycleReport:
+        """Run one archive check cycle for a player profile without copying into Dota 2."""
+        return run_archive_cycle(
+            service=self,
+            profile_id=profile_id,
+            archive_dir=archive_dir or self.default_output_dir,
+            limit=limit,
+            auto_decompress=auto_decompress,
+            keep_archive=keep_archive,
+            auto_parse=auto_parse,
+            stop_event=stop_event,
+            on_info=on_info,
+            on_success=on_success,
+            on_warning=on_warning,
+        )
 
     def get_capabilities(self, check_runtime: bool = False) -> list[CapabilityInfo]:
         """Return resolved backend capabilities, optionally running local runtime probes."""

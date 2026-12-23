@@ -12,6 +12,11 @@ VALVE_EXPIRY_THRESHOLD_DAYS = 14
 
 # Default output directory for replays
 DEFAULT_REPLAY_DIR = Path.cwd() / "replays"
+DOWNLOADS_DB_FILENAME = "downloads.json"
+
+# Background match archiving defaults
+ARCHIVE_INTERVAL_HOURS_DEFAULT = 6.0
+ARCHIVE_MATCH_LIMIT_DEFAULT = 10
 
 # Dota 2 console log and watch-engine defaults
 CONSOLE_LOG_RELATIVE_PATH = Path("game") / "dota" / "console.log"
