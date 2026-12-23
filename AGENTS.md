@@ -66,7 +66,10 @@ dotacore/
 │   └── workflows/
 │       └── ci.yml              # GitHub Actions matrix CI (Ubuntu, Windows, macOS across Python 3.11–3.15)
 ├── dotacore.py                 # Application entry point; CLI flags (incl. --provider), `archive`, `credentials`, and `config` subcommands
-├── README.md                   # User-facing documentation and Dota 2 console instructions
+├── Dockerfile                  # Multi-stage python:3.14-alpine non-root runtime image (UID/GID 1000, /data/replays + /config)
+├── docker-compose.yml          # Default GHCR image compose config with named volumes & commented build/bind-mount toggles
+├── .dockerignore               # Excludes VCS, tests, docs, caches, local secrets, and dev artifacts from Docker builds
+├── README.md                   # User-facing documentation, Docker usage, and Dota 2 console instructions
 ├── requirements.txt            # Package dependencies (requests, zstandard for Python < 3.14, pyyaml, keyring, cryptography)
 ├── requirements-dev.txt        # Development dependencies (pytest)
 ├── pytest.ini                  # Pytest configuration and defaults

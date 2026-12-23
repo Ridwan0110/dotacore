@@ -127,6 +127,64 @@ python dotacore.py archive delete --all [--json]
 
 > **Note:** On Windows, auto-accept uses stdlib `ctypes` (no extra dependencies) and verifies Dota 2 is in the foreground before sending `Enter`. On Linux it uses `xdotool` (X11); on macOS it uses `osascript` (requires Accessibility permission).
 
+## Docker
+
+DotaCore ships as a minimal multi-stage non-root Alpine image (`ghcr.io/ridwan0110/dotacore:latest`) using Python 3.14 (stdlib `compression.zstd`). It stores persistent state in two locations:
+
+- `/data/replays` — downloaded/archived replays and `downloads.json`
+- `/config` — `config.yaml` and the encrypted credentials vault (`credentials.enc.json`, set via `DOTACORE_CONFIG_DIR=/config`)
+
+### Docker Compose (Recommended)
+
+`docker-compose.yml` pulls the prebuilt `ghcr.io` image by default and uses named Docker volumes (`dotacore_replays`, `dotacore_config`):
+
+```bash
+# One-shot CLI commands
+docker compose run --rm dotacore -m 9032315904 --expanded-scoreboard
+docker compose run --rm dotacore -m 9032315904 --download-replay
+docker compose run --rm dotacore config set api.provider stratz
+docker compose run --rm dotacore archive list
+```
+
+For continuous background archiving, edit `docker-compose.yml` to replace `command: ["--help"]` with `command: ["archive", "-p", "YOUR_PROFILE_ID", "--watch"]` and uncomment `restart: unless-stopped`, then run:
+
+```bash
+docker compose up -d
+```
+
+- **Switch to local build**: Comment out `image:` (or keep it as a tag) and uncomment the `build:` block in `docker-compose.yml`, then run `docker compose build`.
+- **Switch to bind mounts**: In `docker-compose.yml`, comment out the two named volume lines (`dotacore_replays`, `dotacore_config`) and uncomment the `./replays:/data/replays` and `./config:/config` lines. On Linux, uncomment `user: "${UID:-1000}:${GID:-1000}"` if your host UID/GID differs from `1000`.
+
+### Docker Run
+
+Using named Docker volumes (works out of the box as the non-root `dotacore` user, UID `1000`):
+
+```bash
+docker run --rm \
+  -v dotacore_replays:/data/replays \
+  -v dotacore_config:/config \
+  ghcr.io/ridwan0110/dotacore:latest -m 9032315904 --download-replay
+```
+
+Using host bind mounts (add `--user "$(id -u):$(id -g)"` on Linux if your UID differs from `1000`):
+
+```bash
+docker run --rm \
+  --user "$(id -u):$(id -g)" \
+  -v "$(pwd)/replays:/data/replays" \
+  -v "$(pwd)/config:/config" \
+  ghcr.io/ridwan0110/dotacore:latest -m 9032315904 --download-replay
+```
+
+Interactive credential setup or API key env vars (headless Linux containers do not include a desktop OS keyring daemon, so use env vars or the built-in `scrypt+Fernet` vault):
+
+```bash
+docker run --rm -it \
+  -e DOTACORE_MASTER_PASSWORD="your-master-password" \
+  -v dotacore_config:/config \
+  ghcr.io/ridwan0110/dotacore:latest credentials set stratz_api_key --backend vault
+```
+
 ## Running Tests
 
 To run the full unit and integration test suite:
