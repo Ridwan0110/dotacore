@@ -1,3 +1,34 @@
+## Version: v0.5.0
+
+Release v0.5.0 consolidates replay archiving under the `archive` subcommand with two-stage session filters and deletion support, adds encrypted credential management and persistent YAML user configuration, introduces a pluggable API provider architecture with Stratz GraphQL support, and ships a hardened Docker image and Compose setup.
+
+## Added
+- Two-stage session filter engine (`backend/archive_filters.py`) and `archive.filters` capability evaluating summary filters before parse/CDN checks and match filters before download (feature)
+- 22 session filter flags on `archive -p <id> --watch` covering outcome, lobby type, game mode, hero, duration, K/D/A, side, abandons, party mode, score differential, GPM/XPM, net worth, last hits, patch, age, and start date (feature)
+- `archive delete` (alias `del`) subcommand with `--match-id`/`--match`, `--profile`, `--all`, and `--json`, backed by `delete_archived_replays` and the `archive.delete` capability with empty directory pruning (feature)
+- Subcommand aliases for `archive` (`archives`, `replay`, `replays`), `list` (`ls`), and `copy` (`cp`) (feature)
+- Pluggable API provider architecture (`backend/api/`) with `DotaAPIProvider` ABC, `PROVIDER_REGISTRY`, factory helper, refactored `OpenDotaClient`, and new `StratzClient` GraphQL provider with OpenDota `/replays` fallback (feature)
+- `config` subcommand (alias `cfg`) with `get`, `set`, `unset` (`reset`/`delete`), and `list` (`ls`), plus global `--provider` flag, `AppConfigManager` (`backend/settings.py`), `config.manage` capability, and `DOTACORE_CONFIG_FILE` / `DOTACORE_API_PROVIDER` environment variable support (feature)
+- `credentials` subcommand (aliases `cred`, `creds`, `auth`) with `set`, `status`, and `delete` (`del`/`rm`), supporting `--vault-path`, `--backend`, `--from-stdin`, and `--json`, backed by `CredentialManager` and the `credentials.manage` capability with runtime storage probe (feature)
+- Multi-stage `Dockerfile` (`python:3.14-alpine`, non-root `dotacore` user), `docker-compose.yml` using `ghcr.io/ridwan0110/dotacore:latest` with named volumes, and `.dockerignore` (feature)
+- Grouped subcommand aliases and usage examples in `scripts/generate_cli_docs.py` (improvement)
+- Dependencies `pyyaml>=6.0.0,<7.0.0`, `keyring>=25.0.0`, and `cryptography>=42.0.0` in `requirements.txt` (misc)
+- Unit and integration tests covering archive filters, aliases, delete commands, `redu_config_manager`, credential storage, `AppConfigManager`, Stratz API provider, and config isolation (`tests/conftest.py`) (improvement)
+
+## Changed
+- Moved background archiving from top-level `--archive-matches`, `--archive-interval`, and `--archive-dir` flags under `archive -p <id> --watch` (improvement)
+- Bumped `APP_VERSION` to `0.5.0` (misc)
+- Updated `README.md`, `AGENTS.md`, `docs/VARIABLES.md`, and regenerated `docs/Backend Capabilities.md` and `docs/CLI Arguments.md` to reflect new subcommands, filters, credentials, config, providers, and Docker usage (misc)
+- Updated `.gitignore` to ignore generated API constants cache files (`backend/.constants_cache.json` and `backend/.constants_cache_*.json`) and cleaned up trailing whitespace (misc)
+
+## Removed
+- Tracked `backend/.constants_cache.json` from version control in favor of ignored auto-generated cache files (misc)
+
+## Security
+- Vendored and hardened `redu_config_manager` with UTF-8 encoding, atomic writes, and optional restrictive POSIX file permissions (e.g. `0o600`) for safe config and vault persistence (improvement)
+- Added `CredentialManager` (`backend/credentials.py`) enforcing read-only resolution priority (`env` > OS keyring > salted `scrypt` + `Fernet` encrypted file vault) with fail-closed behavior so secrets are never written in plaintext (feature)
+- Configured non-root container execution (`UID/GID 1000`), `0700` permissions on `/config`, and `no-new-privileges:true` in the Docker runtime and Compose configuration (improvement)
+
 ## Version: v0.4.0
 
 Release v0.4.0 revamps the CLI into a strict non-interactive flag-driven interface, adds automated CLI argument documentation generation with subcommand support, introduces background `--archive-matches` replay archiving backed by `downloads.json`, and adds the `archives` subcommand for listing, checking, repairing, and copying archived replays.
