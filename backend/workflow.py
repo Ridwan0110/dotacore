@@ -5,6 +5,7 @@ from typing import Optional, Union
 
 from .config import DEFAULT_REPLAY_DIR, VALVE_EXPIRY_THRESHOLD_DAYS
 from .exceptions import (
+    AuthenticationError,
     DotaCoreError,
     MatchNotFoundError,
     NetworkError,
@@ -97,17 +98,30 @@ class WorkflowEngine:
         limit = 10
         try:
             matches = self.service.fetch_player_matches(account_id, limit=limit, offset=0)
+        except AuthenticationError as exc:
+            self.ui.print_error(str(exc))
+            if exc.hint:
+                self.ui.print_info(exc.hint)
+            return None
         except ProfileNotFoundError as exc:
             self.ui.print_error(str(exc))
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return None
         except RateLimitExceededError as exc:
             self.ui.print_warning(str(exc))
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return None
         except NetworkError as exc:
             self.ui.print_error(f"Network error: {exc}")
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return None
         except DotaCoreError as exc:
             self.ui.print_error(f"Error fetching player matches: {exc}")
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return None
 
         if not matches:
@@ -163,18 +177,30 @@ class WorkflowEngine:
 
     def _run_match_workflow(self, match_id: int) -> None:
         """Execute lookup, scoreboard display, and optional download for a specific match ID."""
-        self.ui.print_info(f"Looking up match {match_id} on OpenDota...")
+        provider_name = self.service.provider_display_name
+        self.ui.print_info(f"Looking up match {match_id} on {provider_name}...")
 
         try:
             match = self.service.fetch_match(match_id)
+        except AuthenticationError as exc:
+            self.ui.print_error(str(exc))
+            if exc.hint:
+                self.ui.print_info(exc.hint)
+            return
         except MatchNotFoundError as exc:
             self.ui.print_error(str(exc))
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return
         except RateLimitExceededError as exc:
             self.ui.print_warning(str(exc))
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return
         except NetworkError as exc:
             self.ui.print_error(f"Network error: {exc}")
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return
 
         # 1. Display Overview Card
@@ -218,8 +244,8 @@ class WorkflowEngine:
         self._execute_download(replay_source, match)
 
     def _obtain_replay_source(self, match: MatchDetails) -> Optional[ReplaySource]:
-        """Resolve replay source, requesting OpenDota parse if needed."""
-        replay_source = self.service.resolve_replay_source(match)
+        """Resolve replay source, requesting provider parse if needed."""
+        replay_source = self.service.resolve_replay_source(match, on_info=self.ui.print_info)
 
         if replay_source is not None:
             return replay_source
@@ -233,8 +259,9 @@ class WorkflowEngine:
             )
             return None
 
+        provider_name = self.service.provider_display_name
         want_parse = self.ui.prompt_confirm(
-            "Would you like to request OpenDota to parse this match to retrieve the replay?",
+            f"Would you like to request {provider_name} to parse this match to retrieve the replay?",
             default=True,
         )
 
@@ -244,26 +271,33 @@ class WorkflowEngine:
 
         try:
             job_id = self.service.trigger_parse_job(match.match_id)
-            self.ui.print_info(f"Parse job #{job_id} enqueued.")
+            self.ui.print_info(f"Parse job #{job_id} enqueued on {provider_name}.")
             self.service.wait_for_parse(job_id, tick_callback=self.ui.render_parse_tick)
             self.ui.print_success("Match parsing finished! Refreshing match details...")
 
             refreshed_match = self.service.fetch_match(match.match_id)
-            replay_source = self.service.resolve_replay_source(refreshed_match)
+            replay_source = self.service.resolve_replay_source(
+                refreshed_match,
+                on_info=self.ui.print_info,
+            )
 
             if not replay_source:
                 self.ui.print_error(
-                    "OpenDota finished parsing, but Valve replay coordinates remain unavailable."
+                    f"{provider_name} finished parsing, but Valve replay coordinates remain unavailable."
                 )
                 return None
 
             return replay_source
 
-        except ParseTimeoutError:
+        except ParseTimeoutError as exc:
             self.ui.print_warning("Parse request took longer than expected. Please try again in a few moments.")
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return None
         except DotaCoreError as exc:
             self.ui.print_error(f"Failed to parse match: {exc}")
+            if exc.hint:
+                self.ui.print_info(exc.hint)
             return None
 
     def _prompt_output_settings(self) -> None:

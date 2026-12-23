@@ -425,6 +425,7 @@ def build_runtime_environment(service: Any) -> Dict[str, Any]:
     return {
         "python_version": platform.python_version(),
         "platform": sys.platform,
+        "api_provider": getattr(service, "provider_id", getattr(api, "provider_id", "opendota")),
         "has_api_key": has_api_key,
         "has_stratz_api_key": has_stratz_api_key,
         "keyring_available": keyring_available,

@@ -4,7 +4,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from .api import OpenDotaClient
+from .api import DotaAPIProvider, create_api_provider
 from .archive_filters import ArchiveFilterConfig, build_filter_config
 from .archive_manager import (
     ArchiveCheckReport,
@@ -39,6 +39,7 @@ from .exceptions import ConsoleLogNotFoundError
 from .game_finder import DotaGameFinder
 from .log_watcher import DotaLogWatcher
 from .models import MatchDetails, PlayerMatchSummary, ReplaySource
+from .settings import AppConfigManager, ConfigEntry
 from .watch_engine import WatchEngine, WatchTask
 from .watch_tasks import ArchiveCycleReport, run_archive_cycle
 from .window_control import FocusPressResult, focus_dota_and_press_enter, restore_window_focus
@@ -54,16 +55,40 @@ class DotaCoreService:
         self,
         api_key: Optional[str] = None,
         credentials: Optional[CredentialManager] = None,
+        *,
+        config: Optional[AppConfigManager] = None,
+        provider: Optional[DotaAPIProvider] = None,
+        provider_name: Optional[str] = None,
     ):
+        self.config = config or AppConfigManager()
         self.credentials = credentials or CredentialManager()
-        resolved_opendota_key = (
-            api_key
-            if api_key is not None
-            else self.credentials.get_secret("opendota_api_key")
-        )
-        self.api = OpenDotaClient(api_key=resolved_opendota_key)
+        if provider is not None:
+            self.api: DotaAPIProvider = provider
+            self.provider_name = provider.provider_id
+        else:
+            selected = (
+                provider_name.strip().lower()
+                if provider_name is not None
+                else str(self.config.get_value("api.provider"))
+            )
+            self.provider_name = selected
+            self.api = create_api_provider(
+                selected,
+                api_key=api_key,
+                credentials=self.credentials,
+            )
         self.downloader = Downloader()
         self.default_output_dir = DEFAULT_REPLAY_DIR
+
+    @property
+    def provider_id(self) -> str:
+        """Identifier of the active API provider ('opendota', 'stratz', etc.)."""
+        return self.api.provider_id
+
+    @property
+    def provider_display_name(self) -> str:
+        """Human-readable name of the active API provider."""
+        return self.api.display_name
 
     @capability(
         "matches.fetch",
@@ -97,9 +122,14 @@ class DotaCoreService:
         domain="replays",
         description="Resolve Valve CDN replay coordinates and verify whether the archive is still hosted.",
     )
-    def resolve_replay_source(self, match: MatchDetails) -> Optional[ReplaySource]:
+    def resolve_replay_source(
+        self,
+        match: MatchDetails,
+        *,
+        on_info: Optional[Callable[[str], None]] = None,
+    ) -> Optional[ReplaySource]:
         """Determine direct Valve replay download coordinates and URL."""
-        return self.api.resolve_replay_source(match)
+        return self.api.resolve_replay_source(match, on_info=on_info)
 
     @capability("replays.resolve")
     def check_valve_replay_status(self, url: str) -> tuple[bool, Optional[int]]:
@@ -546,6 +576,31 @@ class DotaCoreService:
     ) -> list[CredentialStatus]:
         """Return safe, redacted status entries for all known credentials."""
         return self.credentials.list_statuses(password=password)
+
+    @capability(
+        "config.manage",
+        name="User Configuration Management",
+        domain="config",
+        description="Read, update, reset, and list persistent non-secret settings (such as api.provider) stored in ~/.dotacore/config.yaml.",
+    )
+    def get_config(self, key: str, *, include_env: bool = True) -> Any:
+        """Return the effective value for a known configuration key."""
+        return self.config.get_value(key, include_env=include_env)
+
+    @capability("config.manage")
+    def set_config(self, key: str, value: Any) -> Any:
+        """Validate and persist a configuration key in ~/.dotacore/config.yaml."""
+        return self.config.set_value(key, value)
+
+    @capability("config.manage")
+    def unset_config(self, key: str) -> bool:
+        """Remove a persisted configuration key so it reverts to its default value."""
+        return self.config.unset_value(key)
+
+    @capability("config.manage")
+    def list_config_entries(self) -> list[ConfigEntry]:
+        """Return resolved snapshots for all known configuration keys."""
+        return self.config.list_entries()
 
     def get_capabilities(self, check_runtime: bool = False) -> list[CapabilityInfo]:
         """Return resolved backend capabilities, optionally running local runtime probes."""

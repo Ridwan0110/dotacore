@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from .api import OpenDotaClient
+from .api import (
+    DotaAPIProvider,
+    OpenDotaClient,
+    PROVIDER_REGISTRY,
+    StratzClient,
+    create_api_provider,
+    list_providers,
+)
 from .archive_filters import (
     ArchiveFilterConfig,
     FilterResult,
@@ -53,17 +60,21 @@ from .credentials import (
 )
 from .config import (
     APP_VERSION,
+    DEFAULT_API_PROVIDER,
     DEFAULT_REPLAY_DIR,
     DEFAULT_USER_AGENT,
     OPENDOTA_BASE_URL,
     PARSE_POLL_INTERVAL_SECONDS,
     PARSE_POLL_TIMEOUT_SECONDS,
     REQUEST_TIMEOUT_SECONDS,
+    STRATZ_GRAPHQL_URL,
+    SUPPORTED_API_PROVIDERS,
     VALVE_EXPIRY_THRESHOLD_DAYS,
 )
 from .downloader import Downloader
 from .downloads_store import DownloadRecord, DownloadsStore
 from .exceptions import (
+    AuthenticationError,
     ConsoleLogNotFoundError,
     CredentialDecryptionError,
     CredentialError,
@@ -84,6 +95,13 @@ from .interfaces import BaseUI
 from .log_watcher import DotaLogParser, DotaLogWatcher, DotaMatchEvent, DotaMatchEventType
 from .models import MatchDetails, PlayerMatchSummary, PlayerScore, ReplaySource
 from .service import DotaCoreService
+from .settings import (
+    KNOWN_CONFIG_KEYS,
+    AppConfigManager,
+    ConfigEntry,
+    ConfigError,
+    ConfigKeySpec,
+)
 from .watch_engine import WatchEngine, WatchTask
 from .watch_tasks import ArchiveCycleReport, MatchArchiveTask, MatchAutoAcceptTask
 from .window_control import (
@@ -99,6 +117,7 @@ __version__ = APP_VERSION
 
 __all__ = [
     "APP_VERSION",
+    "AppConfigManager",
     "ArchiveCheckIssue",
     "ArchiveCheckReport",
     "ArchiveCopyItem",
@@ -109,11 +128,15 @@ __all__ = [
     "ArchiveFilterConfig",
     "ArchiveRepairItem",
     "ArchiveRepairReport",
+    "AuthenticationError",
     "BaseUI",
     "CapabilityInfo",
     "CapabilityMethodInfo",
     "CapabilitySpec",
     "CapabilityStatus",
+    "ConfigEntry",
+    "ConfigError",
+    "ConfigKeySpec",
     "ConsoleLogNotFoundError",
     "CredentialDecryptionError",
     "CredentialError",
@@ -121,8 +144,10 @@ __all__ = [
     "CredentialSpec",
     "CredentialStatus",
     "CredentialStoreUnavailableError",
+    "DEFAULT_API_PROVIDER",
     "DEFAULT_REPLAY_DIR",
     "DEFAULT_USER_AGENT",
+    "DotaAPIProvider",
     "DotaCoreError",
     "DotaCoreService",
     "DotaGameFinder",
@@ -137,6 +162,7 @@ __all__ = [
     "EncryptedFileVault",
     "FilterResult",
     "FocusPressResult",
+    "KNOWN_CONFIG_KEYS",
     "KNOWN_CREDENTIALS",
     "KeyringBackend",
     "MatchArchiveTask",
@@ -148,6 +174,7 @@ __all__ = [
     "OpenDotaClient",
     "PARSE_POLL_INTERVAL_SECONDS",
     "PARSE_POLL_TIMEOUT_SECONDS",
+    "PROVIDER_REGISTRY",
     "ParseTimeoutError",
     "PlayerMatchSummary",
     "PlayerScore",
@@ -157,6 +184,9 @@ __all__ = [
     "ReplayExpiredError",
     "ReplayNotAvailableError",
     "ReplaySource",
+    "STRATZ_GRAPHQL_URL",
+    "SUPPORTED_API_PROVIDERS",
+    "StratzClient",
     "VALVE_EXPIRY_THRESHOLD_DAYS",
     "WatchEngine",
     "WatchTask",
@@ -169,6 +199,7 @@ __all__ = [
     "check_auto_accept_support",
     "collect_capability_specs",
     "copy_archived_replays",
+    "create_api_provider",
     "delete_archived_replays",
     "evaluate_archive_filters",
     "evaluate_match_filters",
@@ -177,6 +208,7 @@ __all__ = [
     "focus_dota_and_press_enter",
     "is_window_valid",
     "is_zstd_available",
+    "list_providers",
     "mask_secret",
     "probe_auto_accept_platform",
     "probe_console_log",

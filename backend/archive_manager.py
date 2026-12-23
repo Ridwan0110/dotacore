@@ -344,7 +344,7 @@ def _redownload_archived_match(
                 "unfixable",
                 f"Match {match_id} is expired ({match.age_days:.0f}d old); Valve no longer hosts the replay.",
             )
-        source = service.resolve_replay_source(match)
+        source = service.resolve_replay_source(match, on_info=on_info)
         if source is None:
             if not auto_parse:
                 return (
@@ -355,9 +355,9 @@ def _redownload_archived_match(
                 job_id = service.trigger_parse_job(match_id)
                 service.wait_for_parse(job_id)
                 refreshed = service.fetch_match(match_id)
-                source = service.resolve_replay_source(refreshed)
+                source = service.resolve_replay_source(refreshed, on_info=on_info)
             except ParseTimeoutError:
-                return "failed", f"OpenDota parse request timed out for match {match_id}."
+                return "failed", f"{service.provider_display_name} parse request timed out for match {match_id}."
             if source is None:
                 return "unfixable", f"Replay coordinates remain unavailable for match {match_id}."
 

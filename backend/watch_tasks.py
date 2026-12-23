@@ -371,7 +371,7 @@ def run_archive_cycle(
                 emit_info(f"Match {match_id} is expired ({match.age_days:.0f}d old); skipping.")
                 continue
 
-            source = service.resolve_replay_source(match)
+            source = service.resolve_replay_source(match, on_info=emit_info)
             if source is None:
                 if not auto_parse:
                     unavailable += 1
@@ -379,12 +379,12 @@ def run_archive_cycle(
                         f"Match {match_id} has no replay info and --no-parse is set; skipping."
                     )
                     continue
-                emit_info(f"Match {match_id} missing replay info; requesting OpenDota parse...")
+                emit_info(f"Match {match_id} missing replay info; requesting {service.provider_display_name} parse...")
                 try:
                     job_id = service.trigger_parse_job(match_id)
                     service.wait_for_parse(job_id)
                     refreshed = service.fetch_match(match_id)
-                    source = service.resolve_replay_source(refreshed)
+                    source = service.resolve_replay_source(refreshed, on_info=emit_info)
                 except ParseTimeoutError:
                     unavailable += 1
                     emit_warning(f"Parse request timed out for match {match_id}; will retry next cycle.")

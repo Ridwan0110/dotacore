@@ -1,3 +1,5 @@
+"""OpenDota REST API provider implementation."""
+
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
@@ -7,14 +9,14 @@ import time
 from typing import Callable, Optional
 import requests
 
-from .config import (
-    DEFAULT_USER_AGENT,
+from ..config import (
     OPENDOTA_BASE_URL,
     PARSE_POLL_INTERVAL_SECONDS,
     PARSE_POLL_TIMEOUT_SECONDS,
     REQUEST_TIMEOUT_SECONDS,
 )
-from .exceptions import (
+from ..exceptions import (
+    AuthenticationError,
     MatchNotFoundError,
     NetworkError,
     ParseTimeoutError,
@@ -22,7 +24,8 @@ from .exceptions import (
     RateLimitExceededError,
     ReplayNotAvailableError,
 )
-from .models import MatchDetails, PlayerMatchSummary, PlayerScore, ReplaySource
+from ..models import MatchDetails, PlayerMatchSummary, PlayerScore, ReplaySource
+from .base import DotaAPIProvider
 
 DEFAULT_PATCH_MAP: dict[int, str] = {
     56: "7.37",
@@ -33,23 +36,23 @@ DEFAULT_PATCH_MAP: dict[int, str] = {
 }
 
 
-class OpenDotaClient:
-    """HTTP client interacting with OpenDota API and Valve replay infrastructure."""
+class OpenDotaClient(DotaAPIProvider):
+    """HTTP client interacting with OpenDota REST API and Valve replay infrastructure."""
+
+    provider_id = "opendota"
+    display_name = "OpenDota"
+    api_key_name = "opendota_api_key"
+    env_var_name = "OPENDOTA_API_KEY"
+    alternate_provider_id = "stratz"
 
     def __init__(self, api_key: Optional[str] = None):
-        self.session = requests.Session()
-        self.session.headers.update({
-            "User-Agent": DEFAULT_USER_AGENT,
-            "Accept": "application/json",
-        })
-        self.api_key = api_key
+        super().__init__(api_key=api_key)
         self._patch_cache: dict[int, str] = dict(DEFAULT_PATCH_MAP)
         self._patch_cache_loaded = False
         self._heroes_cache: dict[int, str] = {}
         self._items_cache: dict[int, str] = {}
         self._constants_loaded = False
-        self._match_cache: dict[int, MatchDetails] = {}
-        self._cache_file = Path(__file__).parent / ".constants_cache.json"
+        self._cache_file = Path(__file__).parent.parent / ".constants_cache_opendota.json"
 
     def _get_url(self, endpoint: str) -> str:
         return f"{OPENDOTA_BASE_URL.rstrip('/')}/{endpoint.lstrip('/')}"
@@ -94,7 +97,6 @@ class OpenDotaClient:
         if self._constants_loaded:
             return self._heroes_cache, self._items_cache
 
-        # 1. Try local disk cache
         if self._cache_file.exists():
             try:
                 data = json.loads(self._cache_file.read_text(encoding="utf-8"))
@@ -105,9 +107,12 @@ class OpenDotaClient:
             except Exception:
                 pass
 
-        # 2. Fetch from OpenDota constants endpoint
         try:
-            h_resp = self.session.get(self._get_url("constants/heroes"), params=self._get_params(), timeout=10)
+            h_resp = self.session.get(
+                self._get_url("constants/heroes"),
+                params=self._get_params(),
+                timeout=10,
+            )
             if h_resp.ok:
                 h_json = h_resp.json()
                 self._heroes_cache = {
@@ -116,7 +121,11 @@ class OpenDotaClient:
                     if isinstance(v, dict)
                 }
 
-            i_resp = self.session.get(self._get_url("constants/items"), params=self._get_params(), timeout=10)
+            i_resp = self.session.get(
+                self._get_url("constants/items"),
+                params=self._get_params(),
+                timeout=10,
+            )
             if i_resp.ok:
                 i_json = i_resp.json()
                 self._items_cache = {
@@ -125,7 +134,6 @@ class OpenDotaClient:
                     if isinstance(v, dict) and "id" in v
                 }
 
-            # Save to disk cache
             try:
                 self._cache_file.write_text(
                     json.dumps({"heroes": self._heroes_cache, "items": self._items_cache}),
@@ -167,7 +175,6 @@ class OpenDotaClient:
             gpm = p.get("gold_per_min", 0)
             xpm = p.get("xp_per_min", 0)
 
-            # Extract main items (slots 0..5)
             item_list: list[str] = []
             for i in range(6):
                 item_id = p.get(f"item_{i}")
@@ -175,7 +182,9 @@ class OpenDotaClient:
                     item_list.append(items_map[item_id])
 
             neutral_id = p.get("item_neutral")
-            neutral_item = items_map.get(neutral_id) if neutral_id and neutral_id in items_map else None
+            neutral_item = (
+                items_map.get(neutral_id) if neutral_id and neutral_id in items_map else None
+            )
 
             players.append(PlayerScore(
                 slot=slot,
@@ -220,6 +229,25 @@ class OpenDotaClient:
             players=players,
         )
 
+    def _raise_for_status(self, response: requests.Response, *, not_found_exc: Exception) -> None:
+        if response.status_code == 404:
+            raise not_found_exc
+        if response.status_code in (401, 403):
+            raise AuthenticationError(
+                f"OpenDota API authentication failed (HTTP {response.status_code}).",
+                hint=self.build_error_tip(),
+            )
+        if response.status_code == 429:
+            raise RateLimitExceededError(
+                "OpenDota API rate limit reached. Please wait a moment.",
+                hint=self.build_error_tip(),
+            )
+        if not response.ok:
+            raise NetworkError(
+                f"OpenDota returned unexpected HTTP status {response.status_code}.",
+                hint=self.build_error_tip(include_key_tip=False),
+            )
+
     def fetch_match(self, match_id: int) -> MatchDetails:
         """Fetch match metadata and scoreboard from OpenDota."""
         if match_id in self._match_cache:
@@ -233,14 +261,15 @@ class OpenDotaClient:
                 timeout=REQUEST_TIMEOUT_SECONDS,
             )
         except (requests.ConnectionError, requests.Timeout) as exc:
-            raise NetworkError(f"Could not reach OpenDota servers: {exc}") from exc
+            raise NetworkError(
+                f"Could not reach OpenDota servers: {exc}",
+                hint=self.build_error_tip(include_key_tip=False),
+            ) from exc
 
-        if response.status_code == 404:
-            raise MatchNotFoundError(f"Match ID {match_id} was not found on OpenDota.")
-        if response.status_code == 429:
-            raise RateLimitExceededError("OpenDota API rate limit reached. Please wait a moment.")
-        if not response.ok:
-            raise NetworkError(f"OpenDota returned unexpected HTTP status {response.status_code}.")
+        self._raise_for_status(
+            response,
+            not_found_exc=MatchNotFoundError(f"Match ID {match_id} was not found on OpenDota."),
+        )
 
         payload = response.json()
         if not payload or not isinstance(payload, dict) or payload.get("duration") is None:
@@ -304,14 +333,17 @@ class OpenDotaClient:
                 timeout=REQUEST_TIMEOUT_SECONDS,
             )
         except (requests.ConnectionError, requests.Timeout) as exc:
-            raise NetworkError(f"Could not reach OpenDota servers: {exc}") from exc
+            raise NetworkError(
+                f"Could not reach OpenDota servers: {exc}",
+                hint=self.build_error_tip(include_key_tip=False),
+            ) from exc
 
-        if response.status_code == 404:
-            raise ProfileNotFoundError(f"Player profile ID {account_id} was not found on OpenDota.")
-        if response.status_code == 429:
-            raise RateLimitExceededError("OpenDota API rate limit reached. Please wait a moment.")
-        if not response.ok:
-            raise NetworkError(f"OpenDota returned unexpected HTTP status {response.status_code}.")
+        self._raise_for_status(
+            response,
+            not_found_exc=ProfileNotFoundError(
+                f"Player profile ID {account_id} was not found on OpenDota."
+            ),
+        )
 
         payload = response.json()
         if not isinstance(payload, list):
@@ -364,7 +396,11 @@ class OpenDotaClient:
             pass
         return None, None
 
-    def resolve_replay_source(self, match: MatchDetails) -> Optional[ReplaySource]:
+    def resolve_replay_source(
+        self,
+        match: MatchDetails,
+        on_info: Optional[Callable[[str], None]] = None,
+    ) -> Optional[ReplaySource]:
         """Determine the direct Valve replay download URL."""
         if match.direct_replay_url:
             return ReplaySource(
@@ -400,13 +436,30 @@ class OpenDotaClient:
                 params=self._get_params(),
                 timeout=REQUEST_TIMEOUT_SECONDS,
             )
+            if response.status_code in (401, 403):
+                raise AuthenticationError(
+                    f"OpenDota API authentication failed (HTTP {response.status_code}).",
+                    hint=self.build_error_tip(),
+                )
+            if response.status_code == 429:
+                raise RateLimitExceededError(
+                    "OpenDota API rate limit reached while requesting parse.",
+                    hint=self.build_error_tip(),
+                )
             response.raise_for_status()
             data = response.json()
+        except (AuthenticationError, RateLimitExceededError):
+            raise
         except requests.RequestException as exc:
-            raise NetworkError(f"Failed to submit match parse request: {exc}") from exc
+            raise NetworkError(
+                f"Failed to submit match parse request to OpenDota: {exc}",
+                hint=self.build_error_tip(include_key_tip=False),
+            ) from exc
 
         job_info = data.get("job") if isinstance(data, dict) else None
-        job_id = (job_info.get("jobId") if isinstance(job_info, dict) else None) or data.get("jobId")
+        job_id = (job_info.get("jobId") if isinstance(job_info, dict) else None) or (
+            data.get("jobId") if isinstance(data, dict) else None
+        )
 
         if not job_id:
             raise ReplayNotAvailableError("OpenDota did not return a valid parse job identifier.")
@@ -440,18 +493,3 @@ class OpenDotaClient:
             time.sleep(PARSE_POLL_INTERVAL_SECONDS)
 
         raise ParseTimeoutError("The match parsing request timed out on OpenDota's queue.")
-
-    def check_valve_replay_status(self, url: str) -> tuple[bool, Optional[int]]:
-        """
-        Verify whether Valve's replay CDN currently hosts the file.
-        Returns (is_available, file_size_in_bytes).
-        """
-        try:
-            resp = self.session.head(url, timeout=12, allow_redirects=True)
-            if resp.status_code == 200:
-                length = resp.headers.get("Content-Length")
-                size = int(length) if length and length.isdigit() else None
-                return True, size
-            return False, None
-        except requests.RequestException:
-            return True, None
