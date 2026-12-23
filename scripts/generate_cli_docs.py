@@ -130,22 +130,35 @@ def _serialize_parser_groups(parser: argparse.ArgumentParser) -> List[Dict[str, 
 
 
 def _serialize_subcommands(parser: argparse.ArgumentParser) -> List[Dict[str, Any]]:
-    """Recursively serialize argparse subparsers in deterministic order."""
+    """Recursively serialize argparse subparsers in deterministic order, grouping aliases."""
     subcommands: List[Dict[str, Any]] = []
     for action in parser._actions:
         if not isinstance(action, argparse._SubParsersAction):
             continue
+        names_by_parser: Dict[int, List[str]] = {}
+        parser_by_id: Dict[int, argparse.ArgumentParser] = {}
+        for name, subparser in action.choices.items():
+            pid = id(subparser)
+            names_by_parser.setdefault(pid, []).append(name)
+            parser_by_id[pid] = subparser
+
         help_by_name = {
             sub_action.dest: (sub_action.help or "")
             for sub_action in action._choices_actions
         }
-        for name, subparser in action.choices.items():
+
+        for pid, names in names_by_parser.items():
+            primary = names[0]
+            aliases = names[1:]
+            subparser = parser_by_id[pid]
             subcommands.append(
                 {
-                    "name": name,
-                    "help": " ".join(help_by_name.get(name, "").split()),
+                    "name": primary,
+                    "aliases": aliases,
+                    "help": " ".join(help_by_name.get(primary, "").split()),
                     "description": (subparser.description or "").strip(),
                     "groups": _serialize_parser_groups(subparser),
+                    "examples": _extract_examples(subparser.epilog),
                     "subcommands": _serialize_subcommands(subparser),
                 }
             )
@@ -181,7 +194,17 @@ def _render_subcommands_md(
     hashes = "#" * min(heading_level, 6)
     for sub in subcommands:
         full_cmd = f"{prefix} {sub['name']}"
-        lines.append(f"{hashes} `{full_cmd}`")
+        aliases = sub.get("aliases") or []
+        alias_suffix = (
+            f" (alias: {', '.join(f'`{a}`' for a in aliases)})"
+            if len(aliases) == 1
+            else (
+                f" (aliases: {', '.join(f'`{a}`' for a in aliases)})"
+                if aliases
+                else ""
+            )
+        )
+        lines.append(f"{hashes} `{full_cmd}`{alias_suffix}")
         lines.append("")
         summary = sub.get("description") or sub.get("help")
         if summary:
@@ -199,6 +222,11 @@ def _render_subcommands_md(
                 desc_md = _escape_md(arg["help"]) if arg["help"] else "—"
                 lines.append(f"| {flags_md} | {arg['value']} | {arg['default_display']} | {desc_md} |")
             lines.append("")
+        sub_examples = sub.get("examples") or []
+        if sub_examples:
+            lines.extend(["**Examples**", "", "```bash"])
+            lines.extend(sub_examples)
+            lines.extend(["```", ""])
         nested = sub.get("subcommands", [])
         if nested:
             _render_subcommands_md(lines, nested, prefix=full_cmd, heading_level=heading_level + 1)
