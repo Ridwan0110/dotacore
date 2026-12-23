@@ -318,7 +318,7 @@ def test_download_replay_auto_parse_and_no_parse(tmp_path: Path, capsys):
         auto_parse=True,
     )
     with patch.object(app_auto.api, "fetch_match", return_value=_make_match()), \
-         patch.object(app_auto.api, "resolve_replay_source", side_effect=[None, None, mock_source]), \
+         patch.object(app_auto.api, "resolve_replay_source", side_effect=[None, mock_source]), \
          patch.object(app_auto.service, "trigger_parse_job", return_value="job-42") as mock_trigger, \
          patch.object(app_auto.service, "wait_for_parse", return_value=True) as mock_wait, \
          patch.object(app_auto.api, "check_valve_replay_status", return_value=(True, 500)), \
