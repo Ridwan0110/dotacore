@@ -45,38 +45,95 @@ def _seed_record(
     return rec, file_path
 
 
-def test_archives_help_and_validation(capsys):
-    assert dotacore.main(["archives"]) == 0
-    assert "list" in capsys.readouterr().out
+def test_archive_help_and_validation(capsys):
+    assert dotacore.main(["archive"]) == 0
+    out = capsys.readouterr().out
+    assert "list" in out
+    assert "ls" in out
+    assert "--watch" in out
+    assert "Examples:" in out
+
+    # Top-level --help should not carry archive examples or top-level --archive-dir.
+    assert dotacore.main([]) == 0
+    root_help = capsys.readouterr().out
+    assert "--archive-dir" not in root_help
+    assert "archive copy" not in root_help
 
     with pytest.raises(SystemExit) as exc:
-        dotacore.main(["archives", "copy"])
+        dotacore.main(["archive", "-p", "386771075"])
+    assert exc.value.code == 2
+    assert "--profile requires --watch" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit) as exc:
+        dotacore.main(["archive", "--watch"])
+    assert exc.value.code == 2
+    assert "--watch requires --profile" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit) as exc:
+        dotacore.main(["archive", "--watch", "list"])
+    assert exc.value.code == 2
+    assert "--watch cannot be used with 'archive list'" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit) as exc:
+        dotacore.main(["archive", "copy"])
     assert exc.value.code == 2
 
     with pytest.raises(SystemExit) as exc:
-        dotacore.main(["archives", "copy", "--match-id", "123", "--all"])
+        dotacore.main(["archive", "copy", "--match-id", "123", "--all"])
     assert exc.value.code == 2
 
     with pytest.raises(SystemExit) as exc:
-        dotacore.main(["-m", "123", "archives", "list"])
+        dotacore.main(["-m", "123", "archive", "list"])
     assert exc.value.code == 2
 
 
-def test_archives_list_text_and_json_and_profile_filter(tmp_path: Path, capsys):
+def test_archive_watch_dispatches_runner(tmp_path: Path):
+    archive_dir = tmp_path / "store"
+    with patch("dotacore.MatchWatchRunner") as mock_runner_cls, patch("dotacore.launch_ui") as mock_launch:
+        mock_runner_cls.return_value.run.return_value = 0
+        code = dotacore.main(
+            [
+                "archive",
+                "-p",
+                "386771075",
+                "--watch",
+                "--archive-interval",
+                "3.5",
+                "--limit",
+                "20",
+                "--no-parse",
+                "--archive-dir",
+                str(archive_dir),
+            ]
+        )
+    assert code == 0
+    mock_launch.assert_not_called()
+    kwargs = mock_runner_cls.call_args.kwargs
+    assert kwargs["archive_matches"] is True
+    assert kwargs["profile_id"] == "386771075"
+    assert kwargs["archive_interval_hours"] == 3.5
+    assert kwargs["archive_limit"] == 20
+    assert kwargs["archive_dir"] == archive_dir
+    assert kwargs["auto_decompress"] is False
+    assert kwargs["keep_archive"] is False
+    assert kwargs["auto_parse"] is False
+
+
+def test_archive_list_text_and_json_and_profile_filter(tmp_path: Path, capsys):
     store = DownloadsStore(root_dir=tmp_path)
     rec1, _p1 = _seed_record(store, profile_id=111, match_id=1001)
     rec2, _p2 = _seed_record(store, profile_id=222, match_id=1002)
 
     # --archive-dir after subcommand
-    assert dotacore.main(["archives", "list", "--archive-dir", str(tmp_path)]) == 0
+    assert dotacore.main(["archive", "list", "--archive-dir", str(tmp_path)]) == 0
     out = capsys.readouterr().out
     assert "1001" in out and "1002" in out
     assert "Total disk usage:" in out
 
-    # --archive-dir before subcommand + --json + --profile
+    # --archive-dir before subcommand + ls alias + --json + --profile
     assert (
         dotacore.main(
-            ["archives", "--archive-dir", str(tmp_path), "list", "--profile", "111", "--json"]
+            ["archive", "--archive-dir", str(tmp_path), "ls", "--profile", "111", "--json"]
         )
         == 0
     )
@@ -86,11 +143,11 @@ def test_archives_list_text_and_json_and_profile_filter(tmp_path: Path, capsys):
     assert payload["downloads"][0]["match_id"] == 1001
 
 
-def test_archives_check_healthy_and_issues_json(tmp_path: Path, capsys):
+def test_archive_check_healthy_and_issues_json(tmp_path: Path, capsys):
     store = DownloadsStore(root_dir=tmp_path)
     _seed_record(store, profile_id=111, match_id=2001)
 
-    assert dotacore.main(["archives", "check", "--archive-dir", str(tmp_path), "--json"]) == 0
+    assert dotacore.main(["archive", "check", "--archive-dir", str(tmp_path), "--json"]) == 0
     ok_payload = json.loads(capsys.readouterr().out)
     assert ok_payload["healthy"] == 1
     assert ok_payload["issue_count"] == 0
@@ -104,7 +161,7 @@ def test_archives_check_healthy_and_issues_json(tmp_path: Path, capsys):
     untracked_dir.mkdir(parents=True)
     (untracked_dir / "2005_1.dem.bz2").write_bytes(bz2.compress(b"PBDEMS2\x00untracked"))
 
-    assert dotacore.main(["archives", "check", "--archive-dir", str(tmp_path), "--json"]) == 1
+    assert dotacore.main(["archive", "check", "--archive-dir", str(tmp_path), "--json"]) == 1
     bad_payload = json.loads(capsys.readouterr().out)
     issue_map = {item["match_id"]: item["issue"] for item in bad_payload["issues"]}
     assert issue_map == {
@@ -115,7 +172,7 @@ def test_archives_check_healthy_and_issues_json(tmp_path: Path, capsys):
     }
 
 
-def test_archives_repair_reindexes_updates_size_and_redownloads(tmp_path: Path, capsys):
+def test_archive_repair_reindexes_updates_size_and_redownloads(tmp_path: Path, capsys):
     store = DownloadsStore(root_dir=tmp_path)
     # 1. missing -> re-downloaded (compressed)
     _rec_miss, p_miss = _seed_record(store, profile_id=111, match_id=3001)
@@ -133,7 +190,7 @@ def test_archives_repair_reindexes_updates_size_and_redownloads(tmp_path: Path, 
 
     with patch("backend.service.DotaCoreService.check_valve_replay_status", return_value=(True, 100)), \
          patch("backend.service.DotaCoreService.download_replay", new=fake_dl):
-        code = dotacore.main(["archives", "repair", "--archive-dir", str(tmp_path), "--json"])
+        code = dotacore.main(["archive", "repair", "--archive-dir", str(tmp_path), "--json"])
 
     assert code == 0
     payload = json.loads(capsys.readouterr().out)
@@ -149,10 +206,10 @@ def test_archives_repair_reindexes_updates_size_and_redownloads(tmp_path: Path, 
     # Follow-up check is completely healthy!
     assert store.get(3002).size_bytes == p_sz.stat().st_size
     assert store.has_match(3003) is True
-    assert dotacore.main(["archives", "check", "--archive-dir", str(tmp_path), "--json"]) == 0
+    assert dotacore.main(["archive", "check", "--archive-dir", str(tmp_path), "--json"]) == 0
 
 
-def test_archives_repair_reports_expired_unfixable(tmp_path: Path, capsys):
+def test_archive_repair_reports_expired_unfixable(tmp_path: Path, capsys):
     store = DownloadsStore(root_dir=tmp_path)
     _rec, p_miss = _seed_record(store, profile_id=111, match_id=3099)
     p_miss.unlink()
@@ -164,7 +221,7 @@ def test_archives_repair_reports_expired_unfixable(tmp_path: Path, capsys):
     )
     with patch("backend.service.DotaCoreService.check_valve_replay_status", return_value=(False, None)), \
          patch("backend.service.DotaCoreService.fetch_match", return_value=expired):
-        code = dotacore.main(["archives", "repair", "--archive-dir", str(tmp_path), "--json"])
+        code = dotacore.main(["archive", "repair", "--archive-dir", str(tmp_path), "--json"])
 
     assert code == 1
     payload = json.loads(capsys.readouterr().out)
@@ -172,7 +229,7 @@ def test_archives_repair_reports_expired_unfixable(tmp_path: Path, capsys):
     assert payload["results"][0]["status"] == "unfixable"
 
 
-def test_archives_copy_single_and_all(tmp_path: Path, capsys):
+def test_archive_copy_single_and_all(tmp_path: Path, capsys):
     archive_dir = tmp_path / "archive"
     target_dir = tmp_path / "dota_replays"
     store = DownloadsStore(root_dir=archive_dir)
@@ -185,7 +242,7 @@ def test_archives_copy_single_and_all(tmp_path: Path, capsys):
     assert (
         dotacore.main(
             [
-                "archives",
+                "archive",
                 "copy",
                 "--match-id",
                 "4001",
@@ -205,7 +262,7 @@ def test_archives_copy_single_and_all(tmp_path: Path, capsys):
     assert (
         dotacore.main(
             [
-                "archives",
+                "archive",
                 "copy",
                 "--all",
                 "--archive-dir",
@@ -224,7 +281,7 @@ def test_archives_copy_single_and_all(tmp_path: Path, capsys):
     assert (
         dotacore.main(
             [
-                "archives",
+                "archive",
                 "copy",
                 "--match-id",
                 "999999",

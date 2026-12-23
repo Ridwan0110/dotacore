@@ -62,15 +62,15 @@ def test_unknown_flag_errors(capsys):
         (["-m", "9032315904", "-p", "86745124"], "cannot be used together"),
         (["-m", "9032315904", "--watch"], "cannot be used together"),
         (["--dota-log-path", "console.log"], "--dota-log-path requires --watch"),
-        (["--archive-matches", "-p", "86745124"], "--archive-matches requires --watch"),
-        (["--watch", "--archive-matches"], "--archive-matches requires --profile"),
-        (["--watch", "-p", "86745124"], "--profile can only be used with --watch when --archive-matches"),
-        (["--archive-interval", "3"], "--archive-interval requires --archive-matches"),
-        (["--watch", "--archive-matches", "-p", "86745124", "--archive-interval", "0"], "--archive-interval must be greater than 0"),
-        (["--archive-dir", "store"], "--archive-dir requires --archive-matches or --download-replay"),
-        (["--watch", "--archive-matches", "-p", "86745124", "--offset", "10"], "--offset cannot be used with --watch"),
-        (["--watch", "--archive-matches", "-p", "86745124", "--keep-archive"], "--keep-archive requires --download-replay"),
-        (["--watch", "--archive-matches", "-p", "86745124", "--no-decompress"], "--no-decompress requires --download-replay"),
+        (["--watch", "-p", "86745124"], "--profile cannot be used with top-level --watch"),
+        (["--archive-dir", "store"], "invalid choice: 'store'"),
+        (["archive", "-p", "86745124"], "--profile requires --watch"),
+        (["archive", "--watch"], "--watch requires --profile"),
+        (["archive", "--watch", "-p", "86745124", "--archive-interval", "0"], "--archive-interval must be greater than 0"),
+        (["archive", "--archive-interval", "3"], "--archive-interval requires --watch"),
+        (["archive", "--limit", "5"], "--limit requires --watch"),
+        (["archive", "--no-parse"], "--no-parse requires --watch"),
+        (["archive", "--archive-dir", "store"], "--archive-dir requires an archive action or --profile --watch"),
     ],
 )
 def test_cli_flag_validation_errors(argv: list[str], expected_msg: str, capsys):
@@ -126,20 +126,17 @@ def test_main_dispatches_watch_mode(tmp_path: Path):
         assert kwargs["dota_log_path"] == fake_log
 
 
-def test_main_dispatches_archive_matches_and_combined_watch_mode(tmp_path: Path):
+def test_main_dispatches_archive_watch_subcommand(tmp_path: Path):
     archive_dir = tmp_path / "store"
-    fake_log = tmp_path / "console.log"
-    fake_log.write_text("", encoding="utf-8")
 
     with patch("dotacore.MatchWatchRunner") as mock_runner_cls, patch("dotacore.launch_ui") as mock_launch:
         mock_runner_cls.return_value.run.return_value = 0
         code = dotacore.main(
             [
-                "--watch",
-                "--auto-accept-match",
-                "--archive-matches",
+                "archive",
                 "-p",
                 "86745124",
+                "--watch",
                 "--archive-interval",
                 "3.5",
                 "--archive-dir",
@@ -147,14 +144,11 @@ def test_main_dispatches_archive_matches_and_combined_watch_mode(tmp_path: Path)
                 "--limit",
                 "20",
                 "--no-parse",
-                "--dota-log-path",
-                str(fake_log),
             ]
         )
         assert code == 0
         mock_launch.assert_not_called()
         kwargs = mock_runner_cls.call_args.kwargs
-        assert kwargs["auto_accept_match"] is True
         assert kwargs["archive_matches"] is True
         assert kwargs["profile_id"] == "86745124"
         assert kwargs["archive_interval_hours"] == 3.5
