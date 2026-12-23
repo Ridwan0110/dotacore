@@ -58,6 +58,12 @@ def test_archive_help_and_validation(capsys):
     root_help = capsys.readouterr().out
     assert "--archive-dir" not in root_help
     assert "archive copy" not in root_help
+    for alias in ("archives", "replay", "replays"):
+        assert alias in root_help
+
+    for alias in ("archives", "replay", "replays"):
+        assert dotacore.main([alias]) == 0
+        assert "list" in capsys.readouterr().out
 
     with pytest.raises(SystemExit) as exc:
         dotacore.main(["archive", "-p", "386771075"])
