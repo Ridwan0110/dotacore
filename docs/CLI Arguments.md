@@ -15,7 +15,7 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 | `options` | 2 | `-h`, `--ui` |
 | `match lookup & replays` | 9 | `--match-id`, `--expanded-scoreboard`, `--download-replay`, `--output-dir`, `--dota-path`, `--keep-archive`, `--no-decompress`, `--no-parse`, `--force` |
 | `player profile history` | 3 | `--profile`, `--limit`, `--offset` |
-| `watch mode` | 8 | `--watch`, `--auto-accept-match`, `--restore-focus-on-match-accept`, `--dry-run-auto-accept`, `--dota-log-path`, `--archive-matches`, `--archive-interval`, `--archive-dir` |
+| `watch mode` | 5 | `--watch`, `--auto-accept-match`, `--restore-focus-on-match-accept`, `--dry-run-auto-accept`, `--dota-log-path` |
 
 ## Argument Reference
 
@@ -37,7 +37,7 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override (requires --download-replay) |
 | `--keep-archive` | flag | `False` | Keep the compressed archive file alongside the decompressed .dem (requires --download-replay) |
 | `--no-decompress` | flag | `False` | Save the raw compressed archive without decompressing to .dem (requires --download-replay) |
-| `--no-parse` | flag | `False` | Do not request/wait for an OpenDota parse job if replay info is missing (requires --download-replay or --archive-matches) |
+| `--no-parse` | flag | `False` | Do not request/wait for an OpenDota parse job if replay info is missing (requires --download-replay) |
 | `--force`, `-f` | flag | `False` | Overwrite an existing replay file instead of skipping download (requires --download-replay) |
 
 ### player profile history
@@ -45,27 +45,24 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
 | `--profile`, `-p` | `ID_OR_URL` | — | Player Profile ID, Steam64 ID, or URL to list recent matches (alias: -p) |
-| `--limit` | `N` | — | Number of recent matches to show or scan for --profile / --archive-matches (default: 10) |
+| `--limit` | `N` | — | Number of recent matches to show for --profile (default: 10) |
 | `--offset` | `N` | — | Number of recent matches to skip for --profile pagination (default: 0) |
 
 ### watch mode
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
-| `--watch` | flag | `False` | Enable continuous watch loop mode for background tasks (required by --auto-accept-match and --archive-matches) |
+| `--watch` | flag | `False` | Enable continuous watch loop mode for background tasks (required by --auto-accept-match) |
 | `--auto-accept-match` | flag | `False` | Monitor Dota 2 console.log and auto-accept found matches (requires --watch) |
 | `--restore-focus-on-match-accept` | flag | `False` | Restore focus to the previous window after match accept is confirmed (requires --auto-accept-match) |
 | `--dry-run-auto-accept` | flag | `False` | Log intended auto-accept focus/Enter/restore actions without touching window focus or input |
 | `--dota-log-path` | `PATH` | — | Custom path to Dota 2 game/dota/console.log (useful for custom installs or offline testing) |
-| `--archive-matches` | flag | `False` | Periodically archive compressed replays for --profile into <archive-dir>/<profile_id>/<match_id>/ (requires --watch and --profile) |
-| `--archive-interval` | `HOURS` | — | Hours between archive checks for --archive-matches (default: 6) |
-| `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays; used by --archive-matches and --download-replay) |
 
 ## Subcommands
 
-### `dotacore.py archives`
+### `dotacore.py archive`
 
-Inspect, verify, repair, and copy locally archived replays.
+Start background replay archiving with `-p <id> --watch`, or manage locally archived replays via list/check/repair/copy.
 
 **options**
 
@@ -74,7 +71,30 @@ Inspect, verify, repair, and copy locally archived replays.
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
 
-#### `dotacore.py archives list`
+**archiving mode**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `--profile`, `-p` | `ID_OR_URL` | — | Player Profile ID, Steam64 ID, or URL to monitor and archive |
+| `--watch` | flag | `False` | Enable continuous watch loop mode to archive replays at startup and on interval (requires --profile) |
+| `--archive-interval` | `HOURS` | — | Hours between archive checks (default: 6; requires --watch) |
+| `--limit` | `N` | — | Number of recent matches to scan per cycle (default: 10; requires --watch) |
+| `--no-parse` | flag | `False` | Do not request/wait for an OpenDota parse job if replay info is missing (requires --watch) |
+
+**Examples**
+
+```bash
+python dotacore.py archive -p 86745124 --watch
+python dotacore.py archive -p 86745124 --watch --archive-interval 6 --limit 15
+python dotacore.py archive list
+python dotacore.py archive ls --profile 86745124
+python dotacore.py archive check --json
+python dotacore.py archive repair
+python dotacore.py archive copy --match-id 9032315904
+python dotacore.py archive copy --all
+```
+
+#### `dotacore.py archive list` (alias: `ls`)
 
 List archived replays stored in downloads.json.
 
@@ -87,7 +107,7 @@ List archived replays stored in downloads.json.
 | `--profile`, `-p` | `ID_OR_URL` | — | Filter archived replays by player Profile ID, Steam64 ID, or URL |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
-#### `dotacore.py archives check`
+#### `dotacore.py archive check`
 
 Check whether every recorded replay still exists and is intact on disk.
 
@@ -99,7 +119,7 @@ Check whether every recorded replay still exists and is intact on disk.
 | `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
-#### `dotacore.py archives repair`
+#### `dotacore.py archive repair`
 
 Run integrity check internally and attempt to fix detected archive issues.
 
@@ -109,10 +129,10 @@ Run integrity check internally and attempt to fix detected archive issues.
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
-| `--no-parse` | flag | `False` | Do not request/wait for an OpenDota parse job when re-downloading missing replays |
+| `--no-parse` | flag | — | Do not request/wait for an OpenDota parse job when re-downloading missing replays |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
-#### `dotacore.py archives copy`
+#### `dotacore.py archive copy`
 
 Copy or decompress one or all archived replays without modifying the archive store.
 
@@ -139,13 +159,6 @@ python dotacore.py -m https://www.dotabuff.com/matches/9032315904 --expanded-sco
 python dotacore.py -m 9032315904 --download-replay -o ./my_replays --keep-archive
 python dotacore.py -p 86745124 --limit 10 --offset 0
 python dotacore.py --watch --auto-accept-match
-python dotacore.py --watch --archive-matches -p 86745124
-python dotacore.py --watch --auto-accept-match --archive-matches -p 86745124 --archive-interval 6
-python dotacore.py archives list
-python dotacore.py archives check --json
-python dotacore.py archives repair
-python dotacore.py archives copy --match-id 9032315904
-python dotacore.py archives copy --all
 ```
 
 ## Exit Codes
