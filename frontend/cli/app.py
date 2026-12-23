@@ -57,6 +57,7 @@ class CLIApp:
             "archive.maintenance",
             "archive.copy",
             "archive.delete",
+            "credentials.manage",
         }
     )
 

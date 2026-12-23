@@ -17,9 +17,11 @@ from pathlib import Path
 from typing import List, Optional
 
 from backend.config import ARCHIVE_INTERVAL_HOURS_DEFAULT, ARCHIVE_MATCH_LIMIT_DEFAULT
+from backend.credentials import CredentialManager
 from backend.service import DotaCoreService
 from frontend import TerminalUI, launch_ui, list_uis
 from frontend.cli.archives import ArchivesCLI
+from frontend.cli.credentials import CredentialsCLI, known_credential_choices
 from frontend.cli.watcher import MatchWatchRunner
 
 
@@ -539,6 +541,98 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print output as machine-readable JSON",
     )
 
+    vault_path_parent = argparse.ArgumentParser(add_help=False)
+    vault_path_parent.add_argument(
+        "--vault-path",
+        metavar="PATH",
+        type=str,
+        default=argparse.SUPPRESS,
+        help="Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json)",
+    )
+
+    credentials_parser = subparsers.add_parser(
+        "credentials",
+        aliases=["cred", "creds", "auth"],
+        parents=[vault_path_parent],
+        help="Manage API keys securely (OS keyring or encrypted local vault)",
+        description=(
+            "Securely store, inspect, and delete API keys such as stratz_api_key "
+            "and opendota_api_key using the OS keyring or an scrypt+Fernet encrypted vault."
+        ),
+        epilog=(
+            "Examples:\n"
+            "  python dotacore.py credentials set stratz_api_key\n"
+            "  python dotacore.py credentials set stratz_api_key --backend vault\n"
+            "  python dotacore.py credentials status\n"
+            "  python dotacore.py credentials status --json\n"
+            "  python dotacore.py credentials delete stratz_api_key"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    credentials_subparsers = credentials_parser.add_subparsers(
+        dest="credentials_command",
+        title="credential commands",
+        metavar="ACTION",
+    )
+
+    cred_choices = known_credential_choices()
+
+    cred_set_parser = credentials_subparsers.add_parser(
+        "set",
+        parents=[vault_path_parent],
+        help="Securely store a credential value (prompts with hidden input or reads --from-stdin)",
+        description="Save a secret credential without exposing it on the command line or shell history.",
+    )
+    cred_set_parser.add_argument(
+        "key",
+        choices=cred_choices,
+        metavar="KEY",
+        help=f"Credential key to store ({', '.join(cred_choices)})",
+    )
+    cred_set_parser.add_argument(
+        "--backend",
+        choices=("auto", "keyring", "vault"),
+        default="auto",
+        help="Storage backend: auto (OS keyring, else encrypted vault), keyring, or vault (default: auto)",
+    )
+    cred_set_parser.add_argument(
+        "--from-stdin",
+        action="store_true",
+        help="Read the secret value from standard input instead of prompting interactively",
+    )
+
+    cred_status_parser = credentials_subparsers.add_parser(
+        "status",
+        parents=[vault_path_parent],
+        help="Show redacted configuration status for known credentials and storage backends",
+        description="Display whether each credential is configured, its active source, and safe storage diagnostics.",
+    )
+    cred_status_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print output as machine-readable JSON (never includes raw secrets)",
+    )
+
+    cred_delete_parser = credentials_subparsers.add_parser(
+        "delete",
+        aliases=["del", "rm"],
+        parents=[vault_path_parent],
+        help="Delete a stored credential from OS keyring and/or encrypted vault",
+        description="Remove a stored credential entry without affecting shell environment variables.",
+    )
+    cred_delete_parser.add_argument(
+        "key",
+        choices=cred_choices,
+        metavar="KEY",
+        help=f"Credential key to delete ({', '.join(cred_choices)})",
+    )
+    cred_delete_parser.add_argument(
+        "--backend",
+        choices=("all", "keyring", "vault"),
+        default="all",
+        help="Backend to delete from: all, keyring, or vault (default: all)",
+    )
+
     return parser
 
 
@@ -628,11 +722,15 @@ def _validate_top_level_not_mixed_with_subcommand(
         )
 
 
-def _get_archive_parser(parser: argparse.ArgumentParser) -> Optional[argparse.ArgumentParser]:
+def _get_subparser(parser: argparse.ArgumentParser, name: str) -> Optional[argparse.ArgumentParser]:
     for action in parser._actions:
         if isinstance(action, argparse._SubParsersAction):
-            return action.choices.get("archive")
+            return action.choices.get(name)
     return None
+
+
+def _get_archive_parser(parser: argparse.ArgumentParser) -> Optional[argparse.ArgumentParser]:
+    return _get_subparser(parser, "archive")
 
 
 def _collect_archive_filter_flags(args: argparse.Namespace) -> List[str]:
@@ -693,7 +791,37 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     _validate_top_level_not_mixed_with_subcommand(parser, args, argv)
 
-    api_key = os.environ.get("OPENDOTA_API_KEY")
+    if getattr(args, "command", None) in ("credentials", "cred", "creds", "auth"):
+        cred_action = getattr(args, "credentials_command", None)
+        vault_path_val = getattr(args, "vault_path", None)
+        vault_path = Path(vault_path_val) if vault_path_val else None
+
+        if cred_action is None:
+            cred_parser = _get_subparser(parser, "credentials")
+            if cred_parser is not None:
+                cred_parser.print_help()
+            else:
+                parser.print_help()
+            return 0
+
+        ui = TerminalUI()
+        creds_cli = CredentialsCLI(ui=ui, vault_path=vault_path)
+        if cred_action == "set":
+            return creds_cli.set_command(
+                args.key,
+                backend=args.backend,
+                from_stdin=args.from_stdin,
+            )
+        if cred_action == "status":
+            return creds_cli.status_command(as_json=args.json)
+        if cred_action in ("delete", "del", "rm"):
+            return creds_cli.delete_command(
+                args.key,
+                from_backend=args.backend,
+            )
+        parser.error(f"Unknown credentials command: {cred_action}")
+
+    api_key = CredentialManager().get_secret("opendota_api_key")
 
     if getattr(args, "command", None) in ("archive", "archives", "replay", "replays"):
         archive_action = getattr(args, "archive_command", None)
