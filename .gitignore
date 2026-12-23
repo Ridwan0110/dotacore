@@ -185,6 +185,10 @@ cython_debug/
 credentials.enc.json
 *.enc.json
 
+# Auto-generated API constants caches
+backend/.constants_cache.json
+backend/.constants_cache_*.json
+
 # REDU-DEV
 
 replays
