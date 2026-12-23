@@ -83,6 +83,7 @@ dotacore/
 │   ├── test_capabilities.py    # Capability metadata, runtime probes, frontend alignment, doc drift
 │   ├── test_cli_docs.py        # CLI argument introspection, JSON manifest, and docs drift checks
 │   ├── test_archive_matches.py # DownloadsStore, MatchArchiveTask, run_archive_cycle, local reuse
+│   ├── test_archive_filters.py # ArchiveFilterConfig, two-stage evaluation, CLI filter validation
 │   ├── test_archives_subcommand.py # archive (-p --watch, list|check|repair|copy) & archive_manager tests
 │   ├── test_log_watcher.py     # DotaLogParser, persistent-fd tailing, WatchEngine, MatchAutoAcceptTask
 │   ├── test_window_control.py  # Foreground safety gate, destroyed-window check, OS support probes
@@ -98,6 +99,7 @@ dotacore/
 │   ├── exceptions.py           # Domain exception hierarchy (DotaCoreError, ProfileNotFoundError, etc.)
 │   ├── models.py               # Dataclasses: MatchDetails, PlayerMatchSummary, PlayerScore, ReplaySource
 │   ├── api.py                  # OpenDota API client, score enrichment, Valve CDN checker
+│   ├── archive_filters.py      # Two-stage session filter engine for archive -p --watch
 │   ├── archive_manager.py      # Archive integrity checks, JSON-driven repair, and local copy/decompress
 │   ├── downloader.py           # Streaming chunk downloader, decompressor, and .dem header inspector
 │   ├── downloads_store.py      # Atomic JSON index (replays/downloads.json) for archived replays
@@ -136,8 +138,8 @@ dotacore/
   `WorkflowEngine` runs the interactive match workflow using an injected `BaseUI` implementation and `DotaCoreService`. Supports direct match lookup, CLI flag lookup (`--match`, `--profile`), and interactive profile pagination/selection.
 - **`backend/watch_engine.py` & `backend/watch_tasks.py`**:
   `WatchEngine` provides the shared, single-threaded monotonic-deadline loop explicitly enabled by `--watch`. Individual features implement non-blocking `WatchTask` subclasses (`MatchAutoAcceptTask`, `MatchArchiveTask`) so multiple background tasks can compose without blocking each other.
-- **`backend/downloads_store.py` & `backend/archive_manager.py`**:
-  `DownloadsStore` manages the atomic JSON database at `<archive_dir>/downloads.json` (default `./replays/downloads.json`) tracking archived replays stored under `<archive_dir>/<profile_id>/<match_id>/` with portable relative paths. `archive_manager` provides `check_archive_store()`, `repair_archive_store()` (consumes `check_archive_store().to_dict()`), and `copy_archived_replays()`. Manual `--download-replay` checks this store before hitting Valve CDN and copies/decompresses locally to save bandwidth.
+- **`backend/downloads_store.py`, `backend/archive_filters.py` & `backend/archive_manager.py`**:
+  `DownloadsStore` manages the atomic JSON database at `<archive_dir>/downloads.json` (default `./replays/downloads.json`) tracking archived replays stored under `<archive_dir>/<profile_id>/<match_id>/` with portable relative paths. `archive_filters` provides the two-stage filter engine (`evaluate_summary_filters` before parse/CDN checks, `evaluate_match_filters` before download) for session-scoped `archive -p <id> --watch` runs. `archive_manager` provides `check_archive_store()`, `repair_archive_store()` (consumes `check_archive_store().to_dict()`), and `copy_archived_replays()`. Manual `--download-replay` checks this store before hitting Valve CDN and copies/decompresses locally to save bandwidth.
 - **`backend/log_watcher.py` & `backend/window_control.py`**:
   `DotaLogWatcher` tails `<dota_install>/game/dota/console.log` (requiring `-condebug`) via a persistent file descriptor (`os.fstat(fd).st_size`) to avoid stale sizes on Windows. `window_control` handles native Win32 `ctypes` focus verification before sending `Enter`, safe previous-window restoration (verifying the window still exists), and Linux (`xdotool`) / macOS (`osascript`) adapters.
 - **`frontend/registry.py`**:

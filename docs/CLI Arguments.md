@@ -60,7 +60,7 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 
 ## Subcommands
 
-### `dotacore.py archive`
+### `dotacore.py archive` (aliases: `archives`, `replay`, `replays`)
 
 Start background replay archiving with `-p <id> --watch`, or manage locally archived replays via list/check/repair/copy.
 
@@ -81,10 +81,38 @@ Start background replay archiving with `-p <id> --watch`, or manage locally arch
 | `--limit` | `N` | — | Number of recent matches to scan per cycle (default: 10; requires --watch) |
 | `--no-parse` | flag | `False` | Do not request/wait for an OpenDota parse job if replay info is missing (requires --watch) |
 
+**archiving filters (session only; require --watch)**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `--result` | choice (`win`, `loss`) | — | Only archive matches with this result for the monitored profile |
+| `--lobby-type` | `TYPE` | — | Only archive matches in this lobby type (name or ID; repeatable, e.g. ranked, normal, 7) |
+| `--game-mode` | `MODE` | — | Only archive matches in this game mode (name or ID; repeatable, e.g. turbo, 'Ranked All Pick', 22) |
+| `--exclude-game-mode` | `MODE` | — | Skip matches in this game mode (name or ID; repeatable, e.g. turbo) |
+| `--hero` | `HERO` | — | Only archive matches played on this hero (name or ID; repeatable, e.g. 'Anti-Mage', axe, 1) |
+| `--min-duration` | `MIN` | — | Only archive matches lasting at least this many minutes |
+| `--max-duration` | `MIN` | — | Only archive matches lasting at most this many minutes |
+| `--min-kills` | `N` | — | Only archive matches where the player has at least N kills |
+| `--max-deaths` | `N` | — | Only archive matches where the player has at most N deaths |
+| `--min-assists` | `N` | — | Only archive matches where the player has at least N assists |
+| `--min-kda` | `RATIO` | — | Only archive matches with KDA ratio ((kills + assists) / max(1, deaths)) >= RATIO |
+| `--side` | choice (`radiant`, `dire`) | — | Only archive matches played on the specified side |
+| `--exclude-abandons` | flag | `False` | Skip matches where the monitored player has leaver_status > 0 (disconnect/abandon) |
+| `--party-mode` | choice (`solo`, `party`) | — | Only archive solo queue (party_size=1) or party queue (party_size>=2) matches |
+| `--max-score-diff` | `N` | — | Only archive close matches where \|radiant_score - dire_score\| <= N |
+| `--min-gpm` | `N` | — | Only archive matches where the player achieved at least N GPM |
+| `--min-xpm` | `N` | — | Only archive matches where the player achieved at least N XPM |
+| `--min-net-worth` | `N` | — | Only archive matches where the player ended with at least N net worth |
+| `--min-last-hits` | `N` | — | Only archive matches where the player achieved at least N last hits |
+| `--patch` | `VER` | — | Only archive matches played on this Dota 2 patch (e.g. 7.41) |
+| `--max-age-days` | `DAYS` | — | Only archive matches played within the last DAYS days |
+| `--since` | `YYYY-MM-DD` | — | Only archive matches played on or after this UTC date (YYYY-MM-DD) |
+
 **Examples**
 
 ```bash
 python dotacore.py archive -p 86745124 --watch
+python dotacore.py archive -p 86745124 --watch --result win --lobby-type ranked --min-kda 3
 python dotacore.py archive -p 86745124 --watch --archive-interval 6 --limit 15
 python dotacore.py archive list
 python dotacore.py archive ls --profile 86745124

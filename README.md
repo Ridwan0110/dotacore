@@ -105,7 +105,14 @@ Optional archive watch flags:
 - `--limit <n>`: recent matches to scan per cycle (default: `10`).
 - `--no-parse`: skip OpenDota parse requests when replay coordinates are missing.
 
-Manage locally archived replays with `archive` subcommands (defaults to `./replays`, or pass `--archive-dir <dir>`):
+Optional session-only filter flags (combine with AND; repeatable flags use OR within the same field; affect only matches archived during that watch session):
+- `--result {win,loss}` / `--side {radiant,dire}` / `--party-mode {solo,party}` / `--exclude-abandons`
+- `--lobby-type <type>` / `--game-mode <mode>` / `--exclude-game-mode <mode>` / `--hero <hero>` (repeatable; accept names or numeric IDs)
+- `--min-duration <min>` / `--max-duration <min>` / `--max-age-days <days>` / `--since <YYYY-MM-DD>` / `--patch <ver>`
+- `--min-kills <n>` / `--max-deaths <n>` / `--min-assists <n>` / `--min-kda <ratio>` / `--max-score-diff <n>`
+- `--min-gpm <n>` / `--min-xpm <n>` / `--min-net-worth <n>` / `--min-last-hits <n>`
+
+Manage locally archived replays with `archive` subcommands (aliases: `archives`, `replay`, `replays`; defaults to `./replays`, or pass `--archive-dir <dir>`):
 
 ```bash
 python dotacore.py archive list [--profile <id_or_url>] [--json]  # alias: ls
