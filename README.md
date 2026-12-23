@@ -1,25 +1,21 @@
-# DotaCore ⚔️
+# DotaCore
 [![CI Tests](https://github.com/Ridwan0110/dotacore/actions/workflows/ci.yml/badge.svg)](https://github.com/Ridwan0110/dotacore/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue?logo=python)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green)](https://opensource.org/license/mit/)
 [![Version](https://img.shields.io/github/v/release/Ridwan0110/dotacore?include_prereleases&label=version&color=blue)](https://github.com/Ridwan0110/dotacore/releases) <!-- Included pre-release. TODO: After v1.0.0 release, disclude pre-releases. -->
 [![GitHub](https://img.shields.io/badge/source-GitHub-blue?logo=github)](https://github.com/Ridwan0110/dotacore)
 
-A modern, interactive Python CLI utility to look up match scoreboards, download, and decompress Dota 2 match replays (`.dem`) directly from Valve's CDN servers using the OpenDota API.
+An extensible Python toolkit and companion app for Dota 2 that features match scoreboards, player match histories, replay downloading (plus decompression), and real-time watch mode automation (such as auto-accepting matches).
 
 ## Features
 
-- **🎮 Full Interactive Single-Match Mode**: Prompts for a Match ID or URL, pulls all game data and scoreboards, and exits cleanly once finished without looping.
-- **📊 Detailed Terminal Scoreboard**: Renders full 10-player detailed scoreboards (Radiant vs Dire) with player names, heroes, levels, K/D/A, net worth, LH/DN, GPM/XPM, 6 slotted items, and neutral items.
-- **🔗 Smart URL Detection**: Accepts pure Match IDs (e.g. `9032315904`, `2809696622`) or pasted match links from **Dotabuff**, **OpenDota**, or **Stratz**.
-- **🎮 Cross-OS Dota 2 Integration**: Automatically detects Dota 2 installations on Windows, Linux, and macOS, and offers to copy downloaded replays directly to `game/dota/replays/`.
-- **🔍 Patch Compatibility Verification**: Checks the replay's engine build against your installed Dota 2 version before copying:
-  - If builds match / are compatible: copies silently without warnings.
-  - If builds mismatch: displays an explicit warning about potential playback glitches/crashes.
-- **📜 Version Identification**: Displays the gameplay patch (**e.g. `Dota 7.41`, `Dota 6.88`**) and extracts Valve engine build metadata directly from `.dem` file headers.
-- **⚡ Pre-Flight Expiration Verification**: Checks if the replay archive is still hosted on Valve's cluster servers before downloading.
-- **📦 Multi-Format Auto-Decompression**: Transparently detects magic byte headers to decompress both **Zstandard (`zstd`)** and legacy **BZip2 (`bz2`)** archives into ready-to-watch `.dem` files.
-- **🛡️ Cross-Platform Terminal Support**: Safe UTF-8 encoding handling and ANSI styling for Windows PowerShell, Command Prompt, and modern terminals.
+- **Non-Interactive CLI**: Pass flags to execute one command and exit cleanly with POSIX exit codes (`0` success, `1` runtime error, `2` usage error, `130` interrupted). Run with no arguments to show help.
+- **Detailed Terminal Scoreboard**: Pass `--expanded-scoreboard` to render full 10-player detailed scoreboards.
+- **Player Match History**: Look up recent matches by account ID, Steam64 ID, or profile URL with `--limit` / `--offset` pagination.
+- **Smart URL Detection**: Accepts pure Match IDs or pasted match/profile links from **Dotabuff**, **OpenDota**, **Stratz**, or **Steam Community**.
+- **Patch Compatibility Verification**: Checks the replay's engine build against your installed Dota 2 version and warns on version mismatches.
+- **Version Identification**: Displays the gameplay patch (**e.g. `Dota 7.41`, `Dota 6.88`**) and extracts Valve engine build metadata directly from `.dem` file headers.
+- **Auto Accept Match**: Pass `--watch --auto-accept-match` to auto accept match for you by inspecting `console.log` in dota game folder. Requires `-condebug` launch option.
 
 ## Installation
 
@@ -33,13 +29,46 @@ pip install -r requirements.txt
 
 ## Usage
 
-Simply run:
+Run with no arguments to view all flags and aliases:
 
 ```bash
 python dotacore.py
 ```
 
-Type `q` or press `Ctrl+C` at any prompt to exit cleanly.
+### Match Lookup & Replays
+
+```bash
+# Show match overview card (--match-id aliases: --match, -m)
+python dotacore.py --match-id 9032315904
+python dotacore.py -m https://www.dotabuff.com/matches/9032315904
+
+# Show match overview card + 10-player scoreboard
+python dotacore.py -m 9032315904 --expanded-scoreboard
+
+# Download, decompress, clean up archive, and save to Dota 2's replays folder
+python dotacore.py -m 9032315904 --download-replay
+
+# Combine flags in one command
+python dotacore.py -m 9032315904 --expanded-scoreboard --download-replay
+```
+
+Replay download options (used with `--download-replay`):
+- `-o / --output-dir <dir>`: save to a custom folder instead of Dota 2's `game/dota/replays/`.
+- `--dota-path <dir>`: override auto-detected Dota 2 installation directory.
+- `--keep-archive`: keep the compressed archive alongside the `.dem` file.
+- `--no-decompress`: save the raw compressed archive without decompressing.
+- `--no-parse`: skip automatically requesting/waiting for an OpenDota parse job when replay coordinates are missing.
+- `--force`: overwrite an existing replay file instead of skipping download.
+
+### Player Profile History
+
+```bash
+# List 10 most recent matches (accepts account ID, Steam64 ID, or profile URL)
+python dotacore.py -p 86745124
+
+# Paginate through older matches
+python dotacore.py -p 86745124 --limit 10 --offset 10
+```
 
 ### Watch Mode & Auto-Accept Match
 

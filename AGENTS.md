@@ -42,17 +42,17 @@ Welcome to the **DotaCore** codebase. This guide provides AI agents and human de
 
 **DotaCore** is an interactive application and backend utility for Dota 2 players and analysts that:
 1. Queries match metadata and 10-player scoreboards via the **OpenDota API**.
-2. Supports player profile ID lookup (`p <account_id>` or player URLs) to view 10 recent matches (showing Match ID, Date, Score, Winner) with on-demand pagination ("load more") and selection into full match view.
-3. Displays formatted match overview cards and full player statistics across plug-and-play frontends (CLI, and future GUI/Web interfaces).
-4. Verifies availability on Valve's edge CDN servers and downloads replay archives (`.dem.bz2` / `.dem.zst`).
-5. Transparently detects compression algorithms via binary magic bytes (handling Valve's modern Zstandard stream format) and decompresses them into Source 2 `.dem` demos.
-6. Locates the local Dota 2 installation across Windows, Linux, and macOS, checks version compatibility against the local `steam.inf`, and copies the replay directly into `game/dota/replays/`.
+2. Supports player profile ID lookup (`-p / --profile <id_or_url>`) to view recent matches (showing Match ID, Date, Score, Winner) with `--limit` / `--offset` pagination.
+3. Displays formatted match overview cards and full player statistics across plug-and-play frontends (non-interactive CLI, plus preserved `BaseUI`/`WorkflowEngine` contracts for upcoming TUI/GUI/Web interfaces).
+4. Verifies availability on Valve's edge CDN servers, skips already-downloaded replays unless `--force` is passed, and downloads replay archives (`.dem.bz2` / `.dem.zst`).
+5. Transparently detects compression algorithms via binary magic bytes (handling Valve's modern Zstandard stream format), decompresses them into Source 2 `.dem` demos, and deletes the compressed archive by default.
+6. Locates the local Dota 2 installation across Windows, Linux, and macOS, saves replays directly into `game/dota/replays/` (falling back to `./replays/` only if Dota 2 is not found or `--output-dir` is given), and checks version compatibility against `steam.inf`.
 
 ### Core Design Rules
 * **Decoupled Architecture**: The `backend/` package is completely independent of the frontend/UI. The `frontend/` package depends on the backend.
-* **Plug-and-Play Frontends**: UIs implement the `backend.interfaces.BaseUI` contract and can be registered in `frontend.registry` (`cli`, `web`, `gui`, etc.).
-* **Single-Run Interactive Experience**: After processing a match ID or profile search (or exiting early), the CLI finishes and exits cleanly. It does **not** loop or ask the user if they want to process another match.
-* **Non-Blocking / Graceful Degradation**: If an older match replay has expired on Valve's servers, the CLI still renders the full match card and player scoreboard while advising the user about Valve's retention window.
+* **Plug-and-Play Frontends**: UIs implement the `backend.interfaces.BaseUI` contract and can be registered in `frontend.registry` (`cli`, future `tui`, `web`, `gui`, etc.).
+* **Non-Interactive CLI Experience**: Passing no args prints `--help` and exits `0`. Commands execute non-interactively based on flags (`-m`/`--match-id`/`--match`, `--expanded-scoreboard`, `--download-replay`, `-p`/`--profile`, `--watch`) and return proper exit codes (`0`, `1`, `2`, `130`). `BaseUI` and `WorkflowEngine` remain intact for interactive frontends (e.g., upcoming TUI).
+* **Non-Blocking / Graceful Degradation**: If an older match replay has expired on Valve's servers, match cards and scoreboards still render cleanly while download requests report Valve's retention window and exit non-zero.
 * **Safe Terminal Output**: Windows consoles default to legacy encodings (like `cp1252`). All terminal output is guarded via `sys.stdout.reconfigure(encoding="utf-8", errors="replace")` and ASCII/ANSI fallbacks to avoid `UnicodeEncodeError`.
 
 ---
@@ -64,7 +64,7 @@ dotacore/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml              # GitHub Actions matrix CI (Ubuntu, Windows, macOS across Python 3.11–3.15)
-├── dotacore.py                 # Application entry point; supports --ui, --profile, --match, --watch, --auto-accept-match
+├── dotacore.py                 # Application entry point; strict non-interactive CLI flags (--match-id/--match/-m, --expanded-scoreboard, --download-replay, --output-dir/-o, --dota-path, --keep-archive, --no-decompress, --no-parse, --force, --profile/-p, --limit, --offset, --watch, --auto-accept-match)
 ├── README.md                   # User-facing documentation and Dota 2 console instructions
 ├── requirements.txt            # Package dependencies (requests, zstandard for Python < 3.14)
 ├── requirements-dev.txt        # Development dependencies (pytest)
@@ -136,7 +136,7 @@ dotacore/
 - **`frontend/cli/ui.py`**:
   `TerminalUI` implements `BaseUI` for rich ANSI terminal rendering, player tables, profile match summaries, progress bars, and input prompts.
 - **`frontend/cli/app.py`**:
-  `CLIApp` (aliased as `DotaCoreApp`) wires `TerminalUI` and `DotaCoreService` into `WorkflowEngine` for command-line execution.
+  `CLIApp` (aliased as `DotaCoreApp`) executes non-interactive CLI commands directly against `DotaCoreService` and `TerminalUI`, returning POSIX exit codes (`0` success, `1` runtime error, `2` usage error, `130` interrupted). Replays default directly to `<dota_install>/game/dota/replays/` unless `--output-dir` is passed or Dota 2 is not found; existing files are skipped unless `--force` is passed.
 
 ---
 
