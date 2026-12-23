@@ -53,6 +53,7 @@ class CLIApp:
             "watcher.auto_accept",
             "archive.store",
             "archive.matches",
+            "archive.filters",
             "archive.maintenance",
             "archive.copy",
         }

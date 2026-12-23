@@ -175,6 +175,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     archive_parser = subparsers.add_parser(
         "archive",
+        aliases=["archives", "replay", "replays"],
         parents=[archive_dir_parent],
         help="Archive profile replays or manage locally archived replays",
         description=(
@@ -184,6 +185,7 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=(
             "Examples:\n"
             "  python dotacore.py archive -p 86745124 --watch\n"
+            "  python dotacore.py archive -p 86745124 --watch --result win --lobby-type ranked --min-kda 3\n"
             "  python dotacore.py archive -p 86745124 --watch --archive-interval 6 --limit 15\n"
             "  python dotacore.py archive list\n"
             "  python dotacore.py archive ls --profile 86745124\n"
@@ -227,6 +229,163 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-parse",
         action="store_true",
         help="Do not request/wait for an OpenDota parse job if replay info is missing (requires --watch)",
+    )
+
+    archive_filter_group = archive_parser.add_argument_group(
+        "archiving filters (session only; require --watch)"
+    )
+    archive_filter_group.add_argument(
+        "--result",
+        choices=("win", "loss"),
+        default=None,
+        help="Only archive matches with this result for the monitored profile",
+    )
+    archive_filter_group.add_argument(
+        "--lobby-type",
+        dest="lobby_types",
+        action="append",
+        metavar="TYPE",
+        default=None,
+        help="Only archive matches in this lobby type (name or ID; repeatable, e.g. ranked, normal, 7)",
+    )
+    archive_filter_group.add_argument(
+        "--game-mode",
+        dest="game_modes",
+        action="append",
+        metavar="MODE",
+        default=None,
+        help="Only archive matches in this game mode (name or ID; repeatable, e.g. turbo, 'Ranked All Pick', 22)",
+    )
+    archive_filter_group.add_argument(
+        "--exclude-game-mode",
+        dest="exclude_game_modes",
+        action="append",
+        metavar="MODE",
+        default=None,
+        help="Skip matches in this game mode (name or ID; repeatable, e.g. turbo)",
+    )
+    archive_filter_group.add_argument(
+        "--hero",
+        dest="heroes",
+        action="append",
+        metavar="HERO",
+        default=None,
+        help="Only archive matches played on this hero (name or ID; repeatable, e.g. 'Anti-Mage', axe, 1)",
+    )
+    archive_filter_group.add_argument(
+        "--min-duration",
+        metavar="MIN",
+        type=float,
+        default=None,
+        help="Only archive matches lasting at least this many minutes",
+    )
+    archive_filter_group.add_argument(
+        "--max-duration",
+        metavar="MIN",
+        type=float,
+        default=None,
+        help="Only archive matches lasting at most this many minutes",
+    )
+    archive_filter_group.add_argument(
+        "--min-kills",
+        metavar="N",
+        type=int,
+        default=None,
+        help="Only archive matches where the player has at least N kills",
+    )
+    archive_filter_group.add_argument(
+        "--max-deaths",
+        metavar="N",
+        type=int,
+        default=None,
+        help="Only archive matches where the player has at most N deaths",
+    )
+    archive_filter_group.add_argument(
+        "--min-assists",
+        metavar="N",
+        type=int,
+        default=None,
+        help="Only archive matches where the player has at least N assists",
+    )
+    archive_filter_group.add_argument(
+        "--min-kda",
+        metavar="RATIO",
+        type=float,
+        default=None,
+        help="Only archive matches with KDA ratio ((kills + assists) / max(1, deaths)) >= RATIO",
+    )
+    archive_filter_group.add_argument(
+        "--side",
+        choices=("radiant", "dire"),
+        default=None,
+        help="Only archive matches played on the specified side",
+    )
+    archive_filter_group.add_argument(
+        "--exclude-abandons",
+        action="store_true",
+        help="Skip matches where the monitored player has leaver_status > 0 (disconnect/abandon)",
+    )
+    archive_filter_group.add_argument(
+        "--party-mode",
+        choices=("solo", "party"),
+        default=None,
+        help="Only archive solo queue (party_size=1) or party queue (party_size>=2) matches",
+    )
+    archive_filter_group.add_argument(
+        "--max-score-diff",
+        metavar="N",
+        type=int,
+        default=None,
+        help="Only archive close matches where |radiant_score - dire_score| <= N",
+    )
+    archive_filter_group.add_argument(
+        "--min-gpm",
+        metavar="N",
+        type=int,
+        default=None,
+        help="Only archive matches where the player achieved at least N GPM",
+    )
+    archive_filter_group.add_argument(
+        "--min-xpm",
+        metavar="N",
+        type=int,
+        default=None,
+        help="Only archive matches where the player achieved at least N XPM",
+    )
+    archive_filter_group.add_argument(
+        "--min-net-worth",
+        metavar="N",
+        type=int,
+        default=None,
+        help="Only archive matches where the player ended with at least N net worth",
+    )
+    archive_filter_group.add_argument(
+        "--min-last-hits",
+        metavar="N",
+        type=int,
+        default=None,
+        help="Only archive matches where the player achieved at least N last hits",
+    )
+    archive_filter_group.add_argument(
+        "--patch",
+        metavar="VER",
+        type=str,
+        default=None,
+        help="Only archive matches played on this Dota 2 patch (e.g. 7.41)",
+    )
+    archive_filter_group.add_argument(
+        "--max-age-days",
+        metavar="DAYS",
+        type=float,
+        default=None,
+        help="Only archive matches played within the last DAYS days",
+    )
+    archive_filter_group.add_argument(
+        "--since",
+        metavar="YYYY-MM-DD",
+        type=str,
+        default=None,
+        help="Only archive matches played on or after this UTC date (YYYY-MM-DD)",
     )
 
     archive_subparsers = archive_parser.add_subparsers(
@@ -433,6 +592,58 @@ def _get_archive_parser(parser: argparse.ArgumentParser) -> Optional[argparse.Ar
     return None
 
 
+def _collect_archive_filter_flags(args: argparse.Namespace) -> List[str]:
+    """Return CLI flag names for any archive filter option supplied on `args`."""
+    checks = (
+        ("--result", getattr(args, "result", None) is not None),
+        ("--lobby-type", bool(getattr(args, "lobby_types", None))),
+        ("--game-mode", bool(getattr(args, "game_modes", None))),
+        ("--exclude-game-mode", bool(getattr(args, "exclude_game_modes", None))),
+        ("--hero", bool(getattr(args, "heroes", None))),
+        ("--min-duration", getattr(args, "min_duration", None) is not None),
+        ("--max-duration", getattr(args, "max_duration", None) is not None),
+        ("--min-kills", getattr(args, "min_kills", None) is not None),
+        ("--max-deaths", getattr(args, "max_deaths", None) is not None),
+        ("--min-assists", getattr(args, "min_assists", None) is not None),
+        ("--min-kda", getattr(args, "min_kda", None) is not None),
+        ("--side", getattr(args, "side", None) is not None),
+        ("--exclude-abandons", bool(getattr(args, "exclude_abandons", False))),
+        ("--party-mode", getattr(args, "party_mode", None) is not None),
+        ("--max-score-diff", getattr(args, "max_score_diff", None) is not None),
+        ("--min-gpm", getattr(args, "min_gpm", None) is not None),
+        ("--min-xpm", getattr(args, "min_xpm", None) is not None),
+        ("--min-net-worth", getattr(args, "min_net_worth", None) is not None),
+        ("--min-last-hits", getattr(args, "min_last_hits", None) is not None),
+        ("--patch", getattr(args, "patch", None) is not None),
+        ("--max-age-days", getattr(args, "max_age_days", None) is not None),
+        ("--since", getattr(args, "since", None) is not None),
+    )
+    return [flag for flag, is_set in checks if is_set]
+
+
+def _validate_non_negative_filter_values(
+    parser: argparse.ArgumentParser,
+    args: argparse.Namespace,
+) -> None:
+    non_negative = (
+        ("--min-duration", getattr(args, "min_duration", None)),
+        ("--max-duration", getattr(args, "max_duration", None)),
+        ("--min-kills", getattr(args, "min_kills", None)),
+        ("--max-deaths", getattr(args, "max_deaths", None)),
+        ("--min-assists", getattr(args, "min_assists", None)),
+        ("--min-kda", getattr(args, "min_kda", None)),
+        ("--max-score-diff", getattr(args, "max_score_diff", None)),
+        ("--min-gpm", getattr(args, "min_gpm", None)),
+        ("--min-xpm", getattr(args, "min_xpm", None)),
+        ("--min-net-worth", getattr(args, "min_net_worth", None)),
+        ("--min-last-hits", getattr(args, "min_last_hits", None)),
+        ("--max-age-days", getattr(args, "max_age_days", None)),
+    )
+    for flag, val in non_negative:
+        if val is not None and val < 0:
+            parser.error(f"{flag} must be 0 or greater.")
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """Launch the DotaCore application in non-interactive CLI mode."""
     parser = build_parser()
@@ -441,10 +652,11 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     api_key = os.environ.get("OPENDOTA_API_KEY")
 
-    if getattr(args, "command", None) == "archive":
+    if getattr(args, "command", None) in ("archive", "archives", "replay", "replays"):
         archive_action = getattr(args, "archive_command", None)
         archive_dir_val = getattr(args, "archive_dir", None)
         archive_dir_path = Path(archive_dir_val) if archive_dir_val else None
+        active_filter_flags = _collect_archive_filter_flags(args)
 
         if archive_action is None:
             has_watch = bool(getattr(args, "watch", False))
@@ -461,6 +673,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     limit_val is not None,
                     no_parse_val,
                     archive_dir_path is not None,
+                    bool(active_filter_flags),
                 )
             )
             if not has_any_archive_arg:
@@ -481,6 +694,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                     "--watch requires --profile to start archiving. "
                     "Run: python dotacore.py archive -p <profile_id> --watch"
                 )
+            if active_filter_flags and not has_watch:
+                parser.error(
+                    f"{', '.join(active_filter_flags)} require --watch and --profile."
+                )
+            _validate_non_negative_filter_values(parser, args)
             if interval_val is not None:
                 if not has_watch:
                     parser.error("--archive-interval requires --watch and --profile.")
@@ -498,6 +716,36 @@ def main(argv: Optional[List[str]] = None) -> int:
 
             ui = TerminalUI()
             service = DotaCoreService(api_key=api_key)
+            archive_filters = None
+            if active_filter_flags:
+                try:
+                    archive_filters = service.build_archive_filters(
+                        result=args.result,
+                        lobby_types=args.lobby_types or (),
+                        game_modes=args.game_modes or (),
+                        exclude_game_modes=args.exclude_game_modes or (),
+                        heroes=args.heroes or (),
+                        min_duration_minutes=args.min_duration,
+                        max_duration_minutes=args.max_duration,
+                        min_kills=args.min_kills,
+                        max_deaths=args.max_deaths,
+                        min_assists=args.min_assists,
+                        min_kda=args.min_kda,
+                        side=args.side,
+                        exclude_abandons=args.exclude_abandons,
+                        party_mode=args.party_mode,
+                        max_score_diff=args.max_score_diff,
+                        min_gpm=args.min_gpm,
+                        min_xpm=args.min_xpm,
+                        min_net_worth=args.min_net_worth,
+                        min_last_hits=args.min_last_hits,
+                        patch=args.patch,
+                        max_age_days=args.max_age_days,
+                        since=args.since,
+                    )
+                except ValueError as exc:
+                    parser.error(str(exc))
+
             runner = MatchWatchRunner(
                 ui=ui,
                 service=service,
@@ -513,10 +761,16 @@ def main(argv: Optional[List[str]] = None) -> int:
                 auto_decompress=False,
                 keep_archive=False,
                 auto_parse=not no_parse_val,
+                archive_filters=archive_filters,
             )
             return runner.run()
 
         # Guard watch-only flags when a leaf action (list/check/repair/copy) is selected.
+        if active_filter_flags:
+            parser.error(
+                f"Filter flag(s) {', '.join(active_filter_flags)} cannot be used with "
+                f"'archive {archive_action}'."
+            )
         if getattr(args, "watch", False):
             parser.error(f"--watch cannot be used with 'archive {archive_action}'.")
         if getattr(args, "archive_interval", None) is not None:

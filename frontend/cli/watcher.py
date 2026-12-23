@@ -7,6 +7,7 @@ import re
 import threading
 from typing import Optional, Union
 
+from backend.archive_filters import ArchiveFilterConfig
 from backend.config import ARCHIVE_INTERVAL_HOURS_DEFAULT, ARCHIVE_MATCH_LIMIT_DEFAULT
 from backend.exceptions import ConsoleLogNotFoundError
 from backend.interfaces import BaseUI
@@ -39,6 +40,7 @@ class MatchWatchRunner:
         auto_decompress: bool = False,
         keep_archive: bool = False,
         auto_parse: bool = True,
+        archive_filters: Optional[ArchiveFilterConfig] = None,
     ):
         self.ui = ui
         self.service = service or DotaCoreService(api_key=api_key)
@@ -54,6 +56,7 @@ class MatchWatchRunner:
         self.auto_decompress = auto_decompress
         self.keep_archive = keep_archive
         self.auto_parse = auto_parse
+        self.archive_filters = archive_filters
 
     def _parse_profile_id(self) -> Optional[int]:
         if self.profile_id is None:
@@ -127,6 +130,7 @@ class MatchWatchRunner:
                 auto_decompress=self.auto_decompress,
                 keep_archive=self.keep_archive,
                 auto_parse=self.auto_parse,
+                filters=self.archive_filters,
                 stop_event=stop_event,
                 on_info=self.ui.print_info,
                 on_success=self.ui.print_success,
@@ -178,6 +182,13 @@ class MatchWatchRunner:
                 f"(first run now, limit={self.archive_limit}) -> {resolved_dir / str(account_id)}"
             )
             self.ui.print_info(f"Downloads index: {resolved_dir / 'downloads.json'}")
+            if self.archive_filters is not None and not self.archive_filters.is_empty:
+                heroes_map = (
+                    self.service.get_heroes_map() if self.archive_filters.hero_ids else None
+                )
+                self.ui.print_info(
+                    f"Active filters (this session): {self.archive_filters.describe(heroes_map=heroes_map)}"
+                )
         self.ui.print_info("Running watch loop. Press Ctrl+C to stop.")
 
         engine = self.service.create_watch_engine(tasks=tasks, on_error=self._on_task_error)
