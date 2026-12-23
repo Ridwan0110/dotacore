@@ -1,0 +1,47 @@
+# Version control & editor files
+.git
+.gitignore
+.gitattributes
+.github
+.aiignore
+.idea
+.vscode
+
+# Local environments & caches
+pyvenv
+.venv
+venv
+env
+ENV
+__pycache__
+*.py[cod]
+*$py.class
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+
+# Tests, docs, helper scripts & local dev files
+tests
+docs
+scripts
+redu-dev
+replays
+*.md
+LICENSE
+pytest.ini
+requirements-dev.txt
+
+# Docker & local secrets / configs
+Dockerfile
+.dockerignore
+docker-compose*.yml
+.env
+.env.*
+credentials.enc.json
+*.enc.json
+config.yaml
+
+# Auto-generated API constants caches
+backend/.constants_cache*.json

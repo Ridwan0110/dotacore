@@ -1,0 +1,83 @@
+services:
+  dotacore:
+    # --------------------------------------------------------------------------
+    # Image source (default: prebuilt image from GHCR)
+    #
+    # To build locally instead of pulling from ghcr.io:
+    #   1. Comment out the `image:` line below (or keep it to tag your local build).
+    #   2. Uncomment the `build:` block below.
+    #   3. Run: docker compose build
+    # --------------------------------------------------------------------------
+    image: ghcr.io/ridwan0110/dotacore:latest
+    # build:
+    #   context: .
+    #   dockerfile: Dockerfile
+    #   args:
+    #     UID: ${UID:-1000}
+    #     GID: ${GID:-1000}
+
+    # --------------------------------------------------------------------------
+    # Non-root execution (default: container user `dotacore`, UID/GID 1000:1000)
+    #
+    # Named Docker volumes work out of the box with the default non-root user.
+    # If you switch to host bind mounts and your host UID/GID differs from 1000,
+    # uncomment the line below (or run `UID=$(id -u) GID=$(id -g) docker compose ...`):
+    # --------------------------------------------------------------------------
+    # user: "${UID:-1000}:${GID:-1000}"
+
+    security_opt:
+      - no-new-privileges:true
+
+    # --------------------------------------------------------------------------
+    # Environment variables
+    #
+    # Note: Headless Linux containers do not include a desktop OS keyring daemon
+    # (GNOME Keyring / KWallet). Provide API keys via environment variables below,
+    # or unlock DotaCore's scrypt+Fernet encrypted vault (/config/credentials.enc.json)
+    # using DOTACORE_MASTER_PASSWORD.
+    # --------------------------------------------------------------------------
+    environment:
+      DOTACORE_CONFIG_DIR: /config
+      # DOTACORE_API_PROVIDER: opendota
+      # OPENDOTA_API_KEY: ""
+      # STRATZ_API_KEY: ""
+      # DOTACORE_MASTER_PASSWORD: ""
+
+    # --------------------------------------------------------------------------
+    # Persistent storage (default: named Docker volumes)
+    #   - /data/replays : archived/downloaded replays and downloads.json
+    #   - /config       : config.yaml and credentials.enc.json
+    #
+    # To switch from named volumes to host bind mounts:
+    #   1. Comment out the two named volume lines immediately below.
+    #   2. Uncomment the two bind mount lines below them.
+    #   3. (Optional) Comment out the top-level `volumes:` section at the bottom.
+    #   4. If on Linux with a UID != 1000, also uncomment `user:` above.
+    # --------------------------------------------------------------------------
+    volumes:
+      - dotacore_replays:/data/replays
+      - dotacore_config:/config
+      # Bind mount alternative:
+      # - ./replays:/data/replays
+      # - ./config:/config
+
+    # --------------------------------------------------------------------------
+    # Command mode
+    #
+    # For one-shot CLI usage (default):
+    #   docker compose run --rm dotacore -m 9032315904 --expanded-scoreboard
+    #   docker compose run --rm dotacore -m 9032315904 --download-replay
+    #   docker compose run --rm dotacore config set api.provider stratz
+    #
+    # For continuous background replay archiving (`docker compose up -d`):
+    #   1. Comment out `command: ["--help"]`.
+    #   2. Uncomment the `command:` and `restart:` lines below and set your profile ID.
+    # --------------------------------------------------------------------------
+    command: ["--help"]
+    # command: ["archive", "-p", "YOUR_PROFILE_ID", "--watch"]
+    # restart: unless-stopped
+
+# Named Docker volumes (comment out if switching to bind mounts above)
+volumes:
+  dotacore_replays:
+  dotacore_config:
