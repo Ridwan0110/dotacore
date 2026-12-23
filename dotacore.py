@@ -192,7 +192,10 @@ def build_parser() -> argparse.ArgumentParser:
             "  python dotacore.py archive check --json\n"
             "  python dotacore.py archive repair\n"
             "  python dotacore.py archive copy --match-id 9032315904\n"
-            "  python dotacore.py archive copy --all"
+            "  python dotacore.py archive copy --all\n"
+            "  python dotacore.py archive delete --match-id 9032315904\n"
+            "  python dotacore.py archive del --profile 86745124\n"
+            "  python dotacore.py archive delete --all"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -448,6 +451,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     copy_parser = archive_subparsers.add_parser(
         "copy",
+        aliases=["cp"],
         parents=[archive_dir_parent],
         help="Copy archived replay(s) into Dota 2's replays folder",
         description="Copy or decompress one or all archived replays without modifying the archive store.",
@@ -494,6 +498,45 @@ def build_parser() -> argparse.ArgumentParser:
         "-f",
         action="store_true",
         help="Overwrite existing replay files in the destination folder",
+    )
+
+    delete_parser = archive_subparsers.add_parser(
+        "delete",
+        aliases=["del"],
+        parents=[archive_dir_parent],
+        help="Delete archived replay(s) from disk and downloads.json",
+        description="Delete one match, one profile's matches, or all archived replays and prune empty folders.",
+    )
+    delete_target_group = delete_parser.add_mutually_exclusive_group(required=True)
+    delete_target_group.add_argument(
+        "--match-id",
+        "--match",
+        "-m",
+        dest="match_id",
+        metavar="ID_OR_URL",
+        type=str,
+        default=None,
+        help="Match ID or URL of the archived replay to delete",
+    )
+    delete_target_group.add_argument(
+        "--profile",
+        "-p",
+        dest="profile_id",
+        metavar="ID_OR_URL",
+        type=str,
+        default=argparse.SUPPRESS,
+        help="Delete all archived replays for this player Profile ID, Steam64 ID, or URL",
+    )
+    delete_target_group.add_argument(
+        "--all",
+        dest="delete_all",
+        action="store_true",
+        help="Delete all archived replays tracked in downloads.json",
+    )
+    delete_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print output as machine-readable JSON",
     )
 
     return parser
@@ -777,7 +820,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             parser.error(f"--archive-interval cannot be used with 'archive {archive_action}'.")
         if getattr(args, "limit", None) is not None:
             parser.error(f"--limit cannot be used with 'archive {archive_action}'.")
-        if archive_action not in ("list", "ls") and getattr(args, "profile_id", None) is not None:
+        if archive_action not in ("list", "ls", "delete", "del") and getattr(args, "profile_id", None) is not None:
             parser.error(f"--profile cannot be used with 'archive {archive_action}'.")
         if archive_action != "repair" and getattr(args, "no_parse", False):
             parser.error(f"--no-parse cannot be used with 'archive {archive_action}'.")
@@ -801,7 +844,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 auto_parse=not getattr(args, "no_parse", False),
                 as_json=args.json,
             )
-        if archive_action == "copy":
+        if archive_action in ("copy", "cp"):
             return archives_cli.copy_command(
                 match_id=args.match_id,
                 copy_all=args.copy_all,
@@ -809,6 +852,13 @@ def main(argv: Optional[List[str]] = None) -> int:
                 dota_path=Path(args.dota_path) if args.dota_path else None,
                 auto_decompress=not args.no_decompress,
                 force=args.force,
+            )
+        if archive_action in ("delete", "del"):
+            return archives_cli.delete_command(
+                match_id=args.match_id,
+                profile_id=getattr(args, "profile_id", None),
+                delete_all=args.delete_all,
+                as_json=args.json,
             )
         parser.error(f"Unknown archive command: {archive_action}")
 

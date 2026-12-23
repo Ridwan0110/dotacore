@@ -56,6 +56,7 @@ class CLIApp:
             "archive.filters",
             "archive.maintenance",
             "archive.copy",
+            "archive.delete",
         }
     )
 

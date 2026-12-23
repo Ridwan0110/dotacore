@@ -15,7 +15,7 @@ from .ui import TerminalUI
 
 
 class ArchivesCLI:
-    """Executes `archive list|check|repair|copy` commands cleanly."""
+    """Executes `archive list|check|repair|copy|delete` commands cleanly."""
 
     def __init__(
         self,
@@ -241,5 +241,52 @@ class ArchivesCLI:
         self.ui.print_info(
             f"Target: {report.target_dir} | Copied: {report.copied} | "
             f"Skipped: {report.skipped} | Failed: {report.failed}"
+        )
+        return 0 if report.failed == 0 else 1
+
+    def delete_command(
+        self,
+        *,
+        match_id: Optional[Union[int, str]] = None,
+        profile_id: Optional[Union[int, str]] = None,
+        delete_all: bool = False,
+        as_json: bool = False,
+    ) -> int:
+        parsed_match: Optional[int] = None
+        if match_id is not None:
+            parsed_match = self._parse_match_id(match_id)
+            if parsed_match is None:
+                self.ui.print_error(f"Invalid match ID or URL: {match_id}")
+                return 1
+
+        parsed_profile: Optional[int] = None
+        if profile_id is not None:
+            parsed_profile = self._parse_profile_id(profile_id)
+            if parsed_profile is None:
+                self.ui.print_error(f"Invalid profile ID or URL: {profile_id}")
+                return 1
+
+        try:
+            report = self.service.delete_archived_replays(
+                archive_dir=self.archive_dir,
+                match_id=parsed_match,
+                profile_id=parsed_profile,
+                delete_all=delete_all,
+                on_info=None if as_json else self.ui.print_info,
+                on_success=None if as_json else self.ui.print_success,
+                on_warning=None if as_json else self.ui.print_warning,
+            )
+        except (DotaCoreError, ValueError) as exc:
+            self.ui.print_error(str(exc))
+            return 1
+
+        if as_json:
+            sys.stdout.write(json.dumps(report.to_dict(), indent=2) + "\n")
+            return 0 if report.failed == 0 else 1
+
+        freed_str = self.ui.format_bytes(report.freed_bytes)
+        self.ui.print_info(
+            f"Deleted: {report.deleted} | Records removed: {report.records_removed} | "
+            f"Failed: {report.failed} | Freed: {freed_str}"
         )
         return 0 if report.failed == 0 else 1
