@@ -46,8 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  python dotacore.py -m 9032315904 --download-replay -o ./my_replays --keep-archive\n"
             "  python dotacore.py -p 86745124 --limit 10 --offset 0\n"
             "  python dotacore.py --watch --auto-accept-match\n"
-            "  python dotacore.py --launch-dota\n"
-            "  python dotacore.py --launch-dota --dota-launch-options \"-novid -condebug\""
+            "  python dotacore.py launch-dota"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -69,18 +68,6 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         default=None,
         help="Explicit Dota 2 installation directory override at runtime",
-    )
-    parser.add_argument(
-        "--launch-dota",
-        action="store_true",
-        help="Launch the Dota 2 client after verifying executable, OS compatibility, and display availability",
-    )
-    parser.add_argument(
-        "--dota-launch-options",
-        metavar="OPTS",
-        type=str,
-        default=None,
-        help="Raw Dota 2 launch options string passed to the game (quote it, e.g. \"-novid -condebug\"; outer whitespace is trimmed; requires --launch-dota)",
     )
 
     match_group = parser.add_argument_group("match lookup & replays")
@@ -790,8 +777,10 @@ def build_parser() -> argparse.ArgumentParser:
         ),
         epilog=(
             "Examples:\n"
-            "  python dotacore.py failover standby --bind 100.64.0.2 --port 8765 --timeout 15\n"
-            "  python dotacore.py failover standby --bind 100.64.0.2 --dry-run\n"
+            "  python dotacore.py failover setup\n"
+            "  python dotacore.py failover setup --role server\n"
+            "  python dotacore.py failover server --bind 100.64.0.2 --port 8765 --timeout 15\n"
+            "  python dotacore.py failover server --bind 100.64.0.2 --dry-run\n"
             "  python dotacore.py failover send --target http://100.64.0.2:8765\n"
             "  python dotacore.py failover send --target http://100.64.0.2:8765 --ready-mode dota\n"
             "  python dotacore.py failover status --target http://100.64.0.2:8765\n"
@@ -806,14 +795,14 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="ACTION",
     )
 
-    fo_standby_parser = failover_subparsers.add_parser(
-        "standby",
-        aliases=["listen", "server"],
+    fo_server_parser = failover_subparsers.add_parser(
+        "server",
+        aliases=["standby", "listen"],
         parents=[failover_common_parent],
-        help="Run the backup standby server that launches Dota 2 on missed heartbeats",
+        help="Run the backup server that launches Dota 2 on missed heartbeats",
         description="Start the authenticated HTTP dead-man switch listener on the backup machine.",
     )
-    fo_standby_parser.add_argument(
+    fo_server_parser.add_argument(
         "--bind",
         dest="bind_host",
         metavar="IP",
@@ -821,14 +810,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="IP address to bind (overrides failover.bind_host; default: 127.0.0.1)",
     )
-    fo_standby_parser.add_argument(
+    fo_server_parser.add_argument(
         "--port",
         metavar="PORT",
         type=int,
         default=None,
         help="TCP port to listen on (overrides failover.port; default: 8765)",
     )
-    fo_standby_parser.add_argument(
+    fo_server_parser.add_argument(
         "--timeout",
         dest="timeout_seconds",
         metavar="SEC",
@@ -836,34 +825,34 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Seconds without heartbeat while ready before triggering launch (default: 15)",
     )
-    fo_standby_parser.add_argument(
+    fo_server_parser.add_argument(
         "--launch-mode",
         choices=FAILOVER_LAUNCH_MODES,
         default=None,
         help="How to launch Dota 2 on trigger (overrides failover.launch_mode; default: steam_uri)",
     )
-    fo_standby_parser.add_argument(
+    fo_server_parser.add_argument(
         "--discord-webhook",
         metavar="URL",
         type=str,
         default=None,
         help="One-shot Discord webhook URL override (persistent value is stored via credentials set discord_webhook)",
     )
-    fo_standby_parser.add_argument(
+    fo_server_parser.add_argument(
         "--dota-path",
         metavar="DIR",
         type=str,
         default=None,
         help="Explicit Dota 2 installation directory override for --launch-mode direct",
     )
-    fo_standby_parser.add_argument(
+    fo_server_parser.add_argument(
         "--dota-launch-options",
         metavar="OPTS",
         type=str,
         default=None,
         help="Raw Dota 2 launch options string passed on failover launch (quote it, e.g. \"-novid -condebug\")",
     )
-    fo_standby_parser.add_argument(
+    fo_server_parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Log and notify on trigger without actually launching Dota 2",
@@ -882,7 +871,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="URL",
         type=str,
         default=None,
-        help="Backup standby server URL (overrides failover.target_url, e.g. http://100.x.y.z:8765)",
+        help="Backup failover server URL (overrides failover.target_url, e.g. http://100.x.y.z:8765)",
     )
     fo_send_parser.add_argument(
         "--interval",
@@ -916,8 +905,8 @@ def build_parser() -> argparse.ArgumentParser:
     fo_status_parser = failover_subparsers.add_parser(
         "status",
         parents=[failover_common_parent],
-        help="Query current state of the backup failover standby server",
-        description="Fetch the sanitized standby status snapshot via HMAC-authenticated GET /api/v1/status.",
+        help="Query current state of the backup failover server",
+        description="Fetch the sanitized failover server status snapshot via HMAC-authenticated GET /api/v1/status.",
     )
     fo_status_parser.add_argument(
         "--target",
@@ -925,7 +914,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="URL",
         type=str,
         default=None,
-        help="Backup standby server URL (overrides failover.target_url)",
+        help="Backup failover server URL (overrides failover.target_url)",
     )
     fo_status_parser.add_argument(
         "--json",
@@ -945,7 +934,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="URL",
         type=str,
         default=None,
-        help="Backup standby server URL (overrides failover.target_url)",
+        help="Backup failover server URL (overrides failover.target_url)",
     )
     fo_stand_down_parser.add_argument(
         "--reason",
@@ -974,7 +963,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="URL",
         type=str,
         default=None,
-        help="Backup standby server URL (overrides failover.target_url)",
+        help="Backup failover server URL (overrides failover.target_url)",
     )
     fo_reset_parser.add_argument(
         "--reason",
@@ -989,6 +978,68 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         default=None,
         help="Identifier reported to the backup server (default: hostname)",
+    )
+
+    fo_setup_parser = failover_subparsers.add_parser(
+        "setup",
+        aliases=["init", "configure"],
+        parents=[failover_common_parent],
+        help="Interactively configure failover settings and secrets",
+        description=(
+            "Guided macro that writes persistent failover settings to ~/.dotacore/config.yaml "
+            "and stores failover_token / discord_webhook securely via CredentialManager. "
+            "Leave any prompt empty to skip it."
+        ),
+    )
+    fo_setup_parser.add_argument(
+        "--role",
+        choices=("server", "send", "both"),
+        default=None,
+        help="Which side of failover to configure (prompts if omitted)",
+    )
+    fo_setup_parser.add_argument(
+        "--backend",
+        choices=("auto", "keyring", "vault"),
+        default="auto",
+        help="Secret storage backend for failover_token and discord_webhook (default: auto)",
+    )
+
+    launch_dota_parser = subparsers.add_parser(
+        "launch-dota",
+        help="Launch the Dota 2 client directly or via Steam URI",
+        description=(
+            "Launch Dota 2 safely after checking display availability (Linux/Docker), "
+            "executable existence, and OS permissions (for --launch-mode direct), "
+            "or delegate launching to Steam via a steam:// URI."
+        ),
+        epilog=(
+            "Examples:\n"
+            "  python dotacore.py launch-dota\n"
+            "  python dotacore.py launch-dota --launch-mode steam_uri\n"
+            "  python dotacore.py launch-dota --dota-path \"D:/SteamLibrary/steamapps/common/dota 2 beta\"\n"
+            "  python dotacore.py launch-dota --dota-launch-options \"-novid -condebug\""
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    launch_dota_parser.add_argument(
+        "--launch-mode",
+        choices=FAILOVER_LAUNCH_MODES,
+        default="steam_uri",
+        help="How to launch Dota 2: Steam URI or direct executable (default: steam_uri)",
+    )
+    launch_dota_parser.add_argument(
+        "--dota-path",
+        metavar="DIR",
+        type=str,
+        default=None,
+        help="Explicit Dota 2 installation directory override (for --launch-mode direct)",
+    )
+    launch_dota_parser.add_argument(
+        "--dota-launch-options",
+        metavar="OPTS",
+        type=str,
+        default=None,
+        help="Raw Dota 2 launch options string passed to the game (quote it, e.g. \"-novid -condebug\"; outer whitespace is trimmed)",
     )
 
     return parser
@@ -1053,8 +1104,6 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
         parser.error("--dry-run-auto-accept requires --auto-accept-match.")
     if args.dota_log_path is not None and not args.watch:
         parser.error("--dota-log-path requires --watch.")
-    if args.dota_launch_options is not None and not args.launch_dota:
-        parser.error("--dota-launch-options requires --launch-dota.")
 
 
 def _validate_top_level_not_mixed_with_subcommand(
@@ -1251,8 +1300,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             vault_path=Path(vault_path_val) if vault_path_val else None,
             dota_path=Path(dota_path_val) if dota_path_val else None,
         )
-        if fo_action in ("standby", "listen", "server"):
-            return fo_cli.standby_command(
+        if fo_action in ("server", "standby", "listen"):
+            return fo_cli.server_command(
                 bind_host=args.bind_host,
                 port=args.port,
                 timeout_seconds=args.timeout_seconds,
@@ -1282,6 +1331,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                 target_url=args.target_url,
                 reason=args.reason,
                 sender_id=args.sender_id,
+            )
+        if fo_action in ("setup", "init", "configure"):
+            return fo_cli.setup_command(
+                role=args.role,
+                backend=args.backend,
             )
         parser.error(f"Unknown failover command: {fo_action}")
 
@@ -1454,13 +1508,39 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
         parser.error(f"Unknown archive command: {archive_action}")
 
+    if getattr(args, "command", None) == "launch-dota":
+        if args.launch_mode == "steam_uri" and args.dota_path is not None:
+            parser.error("--dota-path cannot be used with --launch-mode steam_uri.")
+
+        launch_extra_args: Optional[List[str]] = None
+        if args.dota_launch_options is not None:
+            try:
+                launch_extra_args = DotaGameFinder.parse_launch_options(args.dota_launch_options)
+            except ValueError as exc:
+                parser.error(f"Invalid --dota-launch-options value: {exc}")
+
+        selected_dota_path = Path(args.dota_path) if args.dota_path else None
+        ui = TerminalUI()
+        service = DotaCoreService(
+            provider_name=selected_provider,
+            dota_path=selected_dota_path,
+        )
+        if args.launch_mode == "steam_uri":
+            launch_res = service.launch_dota_via_steam(extra_args=launch_extra_args)
+        else:
+            launch_res = service.launch_dota(extra_args=launch_extra_args)
+        if launch_res.ok:
+            ui.print_success(launch_res.message)
+            return 0
+        ui.print_error(launch_res.message)
+        return 1
+
     _validate_args(parser, args)
 
     has_action = (
         args.match_id is not None
         or args.profile_id is not None
         or args.watch
-        or args.launch_dota
         or args.ui != "cli"
     )
     if not has_action:
@@ -1468,33 +1548,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     selected_dota_path = Path(args.dota_path) if args.dota_path else None
-    launch_extra_args: Optional[List[str]] = None
-    if args.dota_launch_options is not None:
-        try:
-            launch_extra_args = DotaGameFinder.parse_launch_options(args.dota_launch_options)
-        except ValueError as exc:
-            parser.error(f"Invalid --dota-launch-options value: {exc}")
-
-    if args.launch_dota and not (args.match_id is not None or args.profile_id is not None or args.watch):
-        ui = TerminalUI()
-        service = DotaCoreService(provider_name=selected_provider, dota_path=selected_dota_path)
-        launch_res = service.launch_dota(extra_args=launch_extra_args)
-        if launch_res.ok:
-            ui.print_success(launch_res.message)
-            return 0
-        ui.print_error(launch_res.message)
-        return 1
 
     if args.watch:
         ui = TerminalUI()
         service = DotaCoreService(provider_name=selected_provider, dota_path=selected_dota_path)
-        if args.launch_dota:
-            launch_res = service.launch_dota(extra_args=launch_extra_args)
-            if launch_res.ok:
-                ui.print_success(launch_res.message)
-            else:
-                ui.print_error(launch_res.message)
-                return 1
         runner = MatchWatchRunner(
             ui=ui,
             service=service,
@@ -1530,17 +1587,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         force=args.force,
         provider_name=selected_provider,
     )
-    exit_code = result if isinstance(result, int) and not isinstance(result, bool) else 0
-    if args.launch_dota and exit_code == 0:
-        ui = TerminalUI()
-        service = DotaCoreService(provider_name=selected_provider, dota_path=selected_dota_path)
-        launch_res = service.launch_dota(extra_args=launch_extra_args)
-        if launch_res.ok:
-            ui.print_success(launch_res.message)
-            return 0
-        ui.print_error(launch_res.message)
-        return 1
-    return exit_code
+    return result if isinstance(result, int) and not isinstance(result, bool) else 0
 
 
 if __name__ == "__main__":

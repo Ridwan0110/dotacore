@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from getpass import getpass
 import json
 from pathlib import Path
+import secrets
 import signal
 import socket
 import sys
 import threading
-from typing import Optional
+from typing import Callable, Optional
 
 from backend.config import (
     FAILOVER_MAX_INTERVAL_SECONDS,
@@ -16,7 +18,7 @@ from backend.config import (
     FAILOVER_MIN_INTERVAL_SECONDS,
     FAILOVER_MIN_TIMEOUT_SECONDS,
 )
-from backend.credentials import CredentialManager
+from backend.credentials import CredentialManager, validate_secret_value
 from backend.exceptions import (
     CredentialError,
     FailoverAuthError,
@@ -30,11 +32,12 @@ from backend.game_finder import DotaGameFinder, LaunchDotaResult
 from backend.service import DotaCoreService
 from backend.settings import AppConfigManager, ConfigError
 from backend.watch_tasks import FailoverHeartbeatTask, FailoverStandbyTask
+from .credentials import CredentialsCLI
 from .ui import TerminalUI
 
 
 class FailoverCLI:
-    """Executes `failover standby|send|status|stand-down|reset` CLI commands."""
+    """Executes `failover setup|server|send|status|stand-down|reset` CLI commands."""
 
     def __init__(
         self,
@@ -165,7 +168,7 @@ class FailoverCLI:
     def _on_task_error(self, task, exc: Exception) -> None:
         self.ui.print_error(f"Watch task '{task.name}' error: {exc}")
 
-    def standby_command(
+    def server_command(
         self,
         *,
         bind_host: Optional[str] = None,
@@ -177,7 +180,7 @@ class FailoverCLI:
         dry_run: bool = False,
         stop_event: Optional[threading.Event] = None,
     ) -> int:
-        """Run the backup standby HTTP server and dead-man timer."""
+        """Run the backup failover HTTP server and dead-man timer."""
         token = self._resolve_token()
         if not token:
             return 1
@@ -259,7 +262,7 @@ class FailoverCLI:
             prev_sigterm = signal.getsignal(signal.SIGTERM)
             signal.signal(signal.SIGTERM, lambda _sig, _frame: event.set())
 
-        self.ui.print_section("Failover Standby")
+        self.ui.print_section("Failover Server")
         self.ui.print_info(f"Listening on: http://{bind_label}")
         self.ui.print_info(f"Timeout: {resolved_timeout:g}s | Launch mode: {resolved_launch_mode}")
         self.ui.print_info(
@@ -281,7 +284,7 @@ class FailoverCLI:
             if prev_sigterm is not None:
                 signal.signal(signal.SIGTERM, prev_sigterm)
 
-        self.ui.print_info("Failover standby stopped.")
+        self.ui.print_info("Failover server stopped.")
         return 0
 
     def send_command(
@@ -294,7 +297,7 @@ class FailoverCLI:
         dota_log_path: Optional[Path] = None,
         stop_event: Optional[threading.Event] = None,
     ) -> int:
-        """Monitor local Dota 2 state and send heartbeats to the backup standby server."""
+        """Monitor local Dota 2 state and send heartbeats to the backup failover server."""
         token = self._resolve_token()
         if not token:
             return 1
@@ -410,7 +413,7 @@ class FailoverCLI:
             sys.stdout.write(json.dumps(data, indent=2) + "\n")
             return 0
 
-        self.ui.print_section("Failover Standby Status")
+        self.ui.print_section("Failover Server Status")
         self.ui.print_info(f"State: {str(data.get('state', 'unknown')).upper()}")
         self.ui.print_info(f"Bind: {data.get('bind')} | Launch mode: {data.get('launch_mode')}")
         self.ui.print_info(
@@ -479,4 +482,265 @@ class FailoverCLI:
         self.ui.print_success(
             f"Failover reset: {data.get('previous_state')} -> {data.get('state')}."
         )
+        return 0
+
+    def _normalize_role(self, raw: str) -> Optional[str]:
+        val = raw.strip().lower()
+        if not val:
+            return "server"
+        aliases = {
+            "server": "server",
+            "standby": "server",
+            "backup": "server",
+            "send": "send",
+            "sender": "send",
+            "primary": "send",
+            "both": "both",
+        }
+        return aliases.get(val)
+
+    def _prompt_config_setting(
+        self,
+        key: str,
+        label: str,
+        *,
+        input_fn: Callable[[str], str],
+        validator: Optional[Callable[[str], Optional[str]]] = None,
+        updated: list[str],
+        skipped: list[str],
+    ) -> bool:
+        """Prompt for a persistent config key; Enter skips. Returns False on fatal ConfigError."""
+        try:
+            current = self.service.get_config(key)
+            source = self.service.config.get_source(key)
+        except (ValueError, ConfigError) as exc:
+            self.ui.print_error(str(exc))
+            return False
+
+        display_cur = f"{current}" if str(current) != "" else "not set"
+        while True:
+            raw = input_fn(f"{label} [{display_cur} ({source})] (Enter to skip): ").strip()
+            if not raw:
+                skipped.append(key)
+                return True
+            if validator is not None:
+                err_msg = validator(raw)
+                if err_msg:
+                    self.ui.print_warning(err_msg)
+                    continue
+            try:
+                saved = self.service.set_config(key, raw)
+            except ValueError as exc:
+                self.ui.print_warning(str(exc))
+                continue
+            except ConfigError as exc:
+                self.ui.print_error(str(exc))
+                return False
+            self.ui.print_success(f"Saved {key} = {saved}")
+            updated.append(key)
+            return True
+
+    def _resolve_setup_vault_password(
+        self,
+        backend: str,
+        secret_input_fn: Callable[[str], str],
+        cached_pw: list[Optional[str]],
+    ) -> Optional[str]:
+        mode = backend.strip().lower()
+        need_vault = mode == "vault"
+        if mode == "auto":
+            kr_ok, _reason = self.service.credentials.keyring_backend.is_available()
+            need_vault = not kr_ok
+        if not need_vault:
+            return None
+        if cached_pw[0] is not None:
+            return cached_pw[0]
+        helper = CredentialsCLI(
+            ui=self.ui,
+            service=self.service,
+            getpass_fn=secret_input_fn,
+        )
+        pw = helper._resolve_password_for_vault_write()
+        cached_pw[0] = pw
+        return pw
+
+    def setup_command(
+        self,
+        *,
+        role: Optional[str] = None,
+        backend: str = "auto",
+        input_fn: Callable[[str], str] = input,
+        secret_input_fn: Callable[[str], str] = getpass,
+    ) -> int:
+        """Interactive wizard configuring failover settings and secrets (Enter skips any item)."""
+        self.ui.print_section("Failover Setup")
+        self.ui.print_info(
+            "Configure persistent failover settings and secrets. "
+            "Press Enter on any prompt to skip or keep its current/default value."
+        )
+
+        updated: list[str] = []
+        skipped: list[str] = []
+        cached_vault_pw: list[Optional[str]] = [None]
+        generated_token: Optional[str] = None
+
+        try:
+            if role is not None:
+                resolved_role = self._normalize_role(role)
+                if resolved_role is None:
+                    self.ui.print_error(
+                        f"Invalid role '{role}'. Expected one of: server, send, both."
+                    )
+                    return 2
+            else:
+                while True:
+                    raw_role = input_fn(
+                        "Machine role [server/send/both] (Enter = server): "
+                    )
+                    resolved_role = self._normalize_role(raw_role)
+                    if resolved_role is not None:
+                        break
+                    self.ui.print_warning("Please enter 'server', 'send', or 'both'.")
+
+            # 1. Shared HMAC token
+            tok_source = self.service.credentials.resolve_source("failover_token")
+            tok_state = f"configured ({tok_source})" if tok_source != "none" else "not set"
+            while True:
+                raw_tok = secret_input_fn(
+                    f"Failover token [{tok_state}] (Enter to skip, 'gen' to generate): "
+                ).strip()
+                if not raw_tok:
+                    skipped.append("failover_token")
+                    break
+                if raw_tok.lower() in ("gen", "generate"):
+                    candidate = secrets.token_hex(32)
+                    is_generated = True
+                else:
+                    try:
+                        candidate = validate_secret_value(raw_tok)
+                    except CredentialError as exc:
+                        self.ui.print_warning(str(exc))
+                        continue
+                    is_generated = False
+                try:
+                    pw = self._resolve_setup_vault_password(
+                        backend, secret_input_fn, cached_vault_pw
+                    )
+                    used = self.service.set_credential(
+                        "failover_token",
+                        candidate,
+                        backend=backend,
+                        password=pw,
+                    )
+                except CredentialError as exc:
+                    self.ui.print_error(str(exc))
+                    return 1
+                if is_generated:
+                    generated_token = candidate
+                self.ui.print_success(f"Saved failover_token in {used}.")
+                updated.append("failover_token")
+                break
+
+            # 2. Server (backup machine) settings
+            if resolved_role in ("server", "both"):
+                self.ui.print_section("Server Settings (Backup Machine)")
+                for key, label in (
+                    ("failover.bind_host", "Bind IP (e.g. Tailscale IP)"),
+                    ("failover.port", "TCP port (1-65535)"),
+                    ("failover.launch_mode", "Launch mode (steam_uri/direct)"),
+                    ("failover.timeout_seconds", "Outage timeout in seconds (5-120)"),
+                ):
+                    if not self._prompt_config_setting(
+                        key, label, input_fn=input_fn, updated=updated, skipped=skipped
+                    ):
+                        return 1
+
+                wh_source = self.service.credentials.resolve_source("discord_webhook")
+                wh_state = f"configured ({wh_source})" if wh_source != "none" else "not set"
+                while True:
+                    raw_wh = secret_input_fn(
+                        f"Discord webhook URL [{wh_state}] (optional, Enter to skip): "
+                    ).strip()
+                    if not raw_wh:
+                        skipped.append("discord_webhook")
+                        break
+                    if not raw_wh.lower().startswith(("https://", "http://")):
+                        self.ui.print_warning(
+                            "Discord webhook URL must start with https:// or http://."
+                        )
+                        continue
+                    try:
+                        cleaned_wh = validate_secret_value(raw_wh)
+                        pw = self._resolve_setup_vault_password(
+                            backend, secret_input_fn, cached_vault_pw
+                        )
+                        used = self.service.set_credential(
+                            "discord_webhook",
+                            cleaned_wh,
+                            backend=backend,
+                            password=pw,
+                        )
+                    except CredentialError as exc:
+                        self.ui.print_error(str(exc))
+                        return 1
+                    self.ui.print_success(f"Saved discord_webhook in {used}.")
+                    updated.append("discord_webhook")
+                    break
+
+            # 3. Sender (primary machine) settings
+            if resolved_role in ("send", "both"):
+                self.ui.print_section("Sender Settings (Primary Machine)")
+
+                def _validate_target_url(raw: str) -> Optional[str]:
+                    if not raw.lower().startswith(("http://", "https://")):
+                        return "Target URL must start with http:// or https:// (e.g. http://100.x.y.z:8765)."
+                    return None
+
+                if not self._prompt_config_setting(
+                    "failover.target_url",
+                    "Backup target URL (e.g. http://100.x.y.z:8765)",
+                    input_fn=input_fn,
+                    validator=_validate_target_url,
+                    updated=updated,
+                    skipped=skipped,
+                ):
+                    return 1
+                if not self._prompt_config_setting(
+                    "failover.ready_mode",
+                    "Ready mode (match/dota/always)",
+                    input_fn=input_fn,
+                    updated=updated,
+                    skipped=skipped,
+                ):
+                    return 1
+                if not self._prompt_config_setting(
+                    "failover.interval_seconds",
+                    "Heartbeat interval in seconds (0.5-60)",
+                    input_fn=input_fn,
+                    updated=updated,
+                    skipped=skipped,
+                ):
+                    return 1
+
+                if self.service.get_config("failover.ready_mode") == "match":
+                    self.ui.print_info(
+                        "Note: ready_mode 'match' requires '-condebug' in Dota 2's Steam Launch Options."
+                    )
+
+        except (KeyboardInterrupt, EOFError):
+            self.ui.print_warning("\nFailover setup cancelled.")
+            return 130
+
+        self.ui.print_section("Setup Summary")
+        self.ui.print_info(f"Updated: {', '.join(updated) if updated else 'none'}")
+        self.ui.print_info(f"Skipped: {', '.join(skipped) if skipped else 'none'}")
+        if generated_token is not None:
+            self.ui.print_warning(
+                "Copy this generated failover_token to the other machine (shown once):"
+            )
+            self.ui.print_info(generated_token)
+        if resolved_role in ("server", "both"):
+            self.ui.print_info("Next (backup):  python dotacore.py failover server --dry-run")
+        if resolved_role in ("send", "both"):
+            self.ui.print_info("Next (primary): python dotacore.py failover send")
         return 0

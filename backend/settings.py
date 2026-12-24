@@ -71,13 +71,13 @@ KNOWN_CONFIG_KEYS: dict[str, ConfigKeySpec] = {
     "failover.bind_host": ConfigKeySpec(
         key="failover.bind_host",
         default=FAILOVER_DEFAULT_HOST,
-        description="IP address the failover standby HTTP server binds to (e.g. Tailscale IP).",
+        description="IP address the failover HTTP server binds to (e.g. Tailscale IP).",
         env_var=FAILOVER_BIND_ENV_VAR,
     ),
     "failover.port": ConfigKeySpec(
         key="failover.port",
         default=FAILOVER_DEFAULT_PORT,
-        description="TCP port the failover standby HTTP server listens on.",
+        description="TCP port the failover HTTP server listens on.",
         env_var=FAILOVER_PORT_ENV_VAR,
         value_type="int",
         min_value=1,
@@ -86,7 +86,7 @@ KNOWN_CONFIG_KEYS: dict[str, ConfigKeySpec] = {
     "failover.target_url": ConfigKeySpec(
         key="failover.target_url",
         default="",
-        description="Base URL of the backup failover standby server (e.g. http://100.x.y.z:8765).",
+        description="Base URL of the backup failover server (e.g. http://100.x.y.z:8765).",
         env_var=FAILOVER_TARGET_URL_ENV_VAR,
     ),
     "failover.ready_mode": ConfigKeySpec(
