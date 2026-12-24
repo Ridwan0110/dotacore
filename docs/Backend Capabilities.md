@@ -20,6 +20,7 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `game.find` | `game` | `stable` | `find_game_installation`, `get_game_replays_directory` | No |
 | `game.compatibility` | `game` | `stable` | `read_steam_inf`, `check_game_compatibility` | Yes |
 | `game.copy_replay` | `game` | `stable` | `copy_replay_to_game` | Yes |
+| `game.launch` | `game` | `stable` | `check_dota_launch_support`, `launch_dota` | Yes |
 | `watcher.engine` | `watcher` | `stable` | `create_watch_engine` | No |
 | `watcher.events` | `watcher` | `stable` | `get_console_log_path`, `create_log_watcher` | Yes |
 | `watcher.auto_accept` | `watcher` | `stable` | `accept_found_match`, `restore_previous_window_focus` | Yes |
@@ -46,6 +47,7 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `game.find` | `supported` |
 | `game.compatibility` | `supported` |
 | `game.copy_replay` | `supported` |
+| `game.launch` | `supported` |
 | `watcher.engine` | `supported` |
 | `watcher.events` | `supported` |
 | `watcher.auto_accept` | `supported` |
@@ -144,7 +146,7 @@ Discover local Dota 2 installations and target replays directory across Windows,
 - **Runtime condition:** Searches local Steam library folders on Windows, Linux, and macOS.
 - **Runtime probe attached:** No
 - **Methods:**
-  - `find_game_installation() -> Optional[Path]` — Discover local Dota 2 installation path.
+  - `find_game_installation() -> Optional[Path]` — Discover local Dota 2 installation path (or return explicit runtime override).
   - `get_game_replays_directory(dota_path: Path) -> Path` — Get target game replays directory.
 
 #### `game.compatibility` — Check Replay Compatibility
@@ -167,6 +169,17 @@ Copy a replay file into the local Dota 2 game/dota/replays directory.
 - **Runtime probe attached:** Yes
 - **Methods:**
   - `copy_replay_to_game(replay_file: Path, dota_path: Optional[Path] = None) -> Path` — Copy replay file to Dota 2's replays directory.
+
+#### `game.launch` — Launch Dota 2
+
+Safely validate installation, OS executable permissions, and Linux display before launching Dota 2 detached.
+
+- **Status:** `stable`
+- **Runtime condition:** Checks executable existence/permissions for the current OS and DISPLAY/WAYLAND_DISPLAY on Linux.
+- **Runtime probe attached:** Yes
+- **Methods:**
+  - `check_dota_launch_support(dota_path: Optional[Path] = None) -> tuple[bool, Optional[str], Optional[Path]]` — Check whether Dota 2 can be safely launched on this machine.
+  - `launch_dota(dota_path: Optional[Path] = None, extra_args: Optional[list[str]] = None) -> LaunchDotaResult` — Validate safeguards and launch Dota 2 as a detached process.
 
 ### Domain: `watcher`
 

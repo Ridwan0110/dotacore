@@ -81,6 +81,7 @@ dotacore/
 │   ├── test_downloader.py      # Decompression (zstd, bz2, gz, raw), downloads, headers
 │   ├── test_api.py             # OpenDota endpoints, player match queries, parse polling, errors
 │   ├── test_game_finder.py     # Steam library detection & version compatibility
+│   ├── test_launch_dota.py     # --launch-dota safeguards, display check, and standalone --dota-path
 │   ├── test_app.py             # CLI application flow integration tests (matches & profile search)
 │   ├── test_service.py         # DotaCoreService, WorkflowEngine, and backend independence checks
 │   ├── test_capabilities.py    # Capability metadata, runtime probes, frontend alignment, doc drift
@@ -116,7 +117,7 @@ dotacore/
 │   ├── credentials.py          # Secure credential storage (env > OS keyring > scrypt+Fernet encrypted vault)
 │   ├── downloader.py           # Streaming chunk downloader, decompressor, and .dem header inspector
 │   ├── downloads_store.py      # Atomic JSON index (replays/downloads.json) for archived replays
-│   ├── game_finder.py          # Cross-platform Steam / Dota 2 installation discovery and version check
+│   ├── game_finder.py          # Cross-platform Steam / Dota 2 discovery, version check, and safe launcher
 │   ├── interfaces.py           # BaseUI abstract interface for plug-and-play UI frontends
 │   ├── log_watcher.py          # Real-time console.log tailer (persistent fd) and lifecycle event parser
 │   ├── service.py              # Headless DotaCoreService API

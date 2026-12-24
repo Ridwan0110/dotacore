@@ -12,8 +12,8 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 
 | Group | Argument Count | Flags |
 | --- | --- | --- |
-| `options` | 3 | `-h`, `--ui`, `--provider` |
-| `match lookup & replays` | 9 | `--match-id`, `--expanded-scoreboard`, `--download-replay`, `--output-dir`, `--dota-path`, `--keep-archive`, `--no-decompress`, `--no-parse`, `--force` |
+| `options` | 5 | `-h`, `--ui`, `--provider`, `--dota-path`, `--launch-dota` |
+| `match lookup & replays` | 8 | `--match-id`, `--expanded-scoreboard`, `--download-replay`, `--output-dir`, `--keep-archive`, `--no-decompress`, `--no-parse`, `--force` |
 | `player profile history` | 3 | `--profile`, `--limit`, `--offset` |
 | `watch mode` | 5 | `--watch`, `--auto-accept-match`, `--restore-focus-on-match-accept`, `--dry-run-auto-accept`, `--dota-log-path` |
 
@@ -26,6 +26,8 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--ui` | choice (`cli`) | `cli` | Frontend interface to launch (default: cli) |
 | `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml) |
+| `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override at runtime |
+| `--launch-dota` | flag | `False` | Launch the Dota 2 client after verifying executable, OS compatibility, and display availability |
 
 ### match lookup & replays
 
@@ -35,7 +37,6 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 | `--expanded-scoreboard` | flag | `False` | Show the detailed 10-player scoreboard alongside the match card (requires --match-id) |
 | `--download-replay` | flag | `False` | Download, decompress, and save replay to Dota 2's replays folder (requires --match-id) |
 | `--output-dir`, `-o` | `DIR` | — | Save replay to a custom directory instead of Dota 2's replays folder (requires --download-replay) |
-| `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override (requires --download-replay) |
 | `--keep-archive` | flag | `False` | Keep the compressed archive file alongside the decompressed .dem (requires --download-replay) |
 | `--no-decompress` | flag | `False` | Save the raw compressed archive without decompressing to .dem (requires --download-replay) |
 | `--no-parse` | flag | `False` | Do not request/wait for an OpenDota parse job if replay info is missing (requires --download-replay) |
@@ -367,6 +368,7 @@ python dotacore.py -m https://www.dotabuff.com/matches/9032315904 --expanded-sco
 python dotacore.py -m 9032315904 --download-replay -o ./my_replays --keep-archive
 python dotacore.py -p 86745124 --limit 10 --offset 0
 python dotacore.py --watch --auto-accept-match
+python dotacore.py --launch-dota
 ```
 
 ## Exit Codes
