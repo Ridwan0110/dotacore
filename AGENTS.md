@@ -65,7 +65,7 @@ dotacore/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml              # GitHub Actions matrix CI (Ubuntu, Windows, macOS across Python 3.11–3.15)
-├── dotacore.py                 # Application entry point; CLI flags (incl. --provider), `archive`, `credentials`, and `config` subcommands
+├── dotacore.py                 # Application entry point; CLI flags (incl. --provider), `archive`, `credentials`, `config`, and `failover` subcommands
 ├── Dockerfile                  # Multi-stage python:3.14-alpine non-root runtime image (UID/GID 1000, /data/replays + /config)
 ├── docker-compose.yml          # Default GHCR image compose config with named volumes & commented build/bind-mount toggles
 ├── .dockerignore               # Excludes VCS, tests, docs, caches, local secrets, and dev artifacts from Docker builds
@@ -96,6 +96,7 @@ dotacore/
 │   ├── test_credentials.py     # CredentialManager, KeyringBackend, EncryptedFileVault, and CredentialsCLI tests
 │   ├── test_config.py          # AppConfigManager (~/.dotacore/config.yaml), ConfigCLI, and --provider tests
 │   ├── test_stratz_api.py      # DotaAPIProvider ABC, StratzClient GraphQL, replay fallback, and factory tests
+│   ├── test_failover.py        # HMAC auth, state machine, swappable HTTP server, heartbeat task, Discord & CLI tests
 │   └── test_redu_config_manager.py # Vendored redu_config_manager (YAML/JSON, atomic writes, permissions, CRUD) tests
 ├── scripts/
 │   ├── generate_capabilities.py # Generates docs/Backend Capabilities.md or JSON manifest (--check/--json)
@@ -117,7 +118,8 @@ dotacore/
 │   ├── credentials.py          # Secure credential storage (env > OS keyring > scrypt+Fernet encrypted vault)
 │   ├── downloader.py           # Streaming chunk downloader, decompressor, and .dem header inspector
 │   ├── downloads_store.py      # Atomic JSON index (replays/downloads.json) for archived replays
-│   ├── game_finder.py          # Cross-platform Steam / Dota 2 discovery, version check, and safe launcher
+│   ├── failover.py             # Outage failover HMAC auth, state machine, Discord alerts, dispatcher & swappable HTTP server
+│   ├── game_finder.py          # Cross-platform Steam / Dota 2 discovery, version check, process detection, and safe launcher
 │   ├── interfaces.py           # BaseUI abstract interface for plug-and-play UI frontends
 │   ├── log_watcher.py          # Real-time console.log tailer (persistent fd) and lifecycle event parser
 │   ├── service.py              # Headless DotaCoreService API
@@ -136,6 +138,7 @@ dotacore/
 │       ├── archives.py         # ArchivesCLI handler for `archive list|check|repair|copy|delete`
 │       ├── config_cli.py       # ConfigCLI handler for `config get|set|unset|list`
 │       ├── credentials.py      # CredentialsCLI handler for `credentials set|status|delete`
+│       ├── failover.py         # FailoverCLI handler for `failover standby|send|status|stand-down|reset`
 │       ├── styles.py           # ANSI color styles and text painter
 │       ├── ui.py               # TerminalUI implementing BaseUI
 │       ├── watcher.py          # MatchWatchRunner wiring CLI watch flags into WatchEngine

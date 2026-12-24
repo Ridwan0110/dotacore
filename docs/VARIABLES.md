@@ -9,6 +9,13 @@ This file documents all the variables (including environment) that is used as co
 
 ## Optional Config Variables
 - `api.provider`: Active Dota 2 match data API provider (`opendota` or `stratz`; default: `opendota`), stored in `~/.dotacore/config.yaml`
+- `failover.bind_host`: IP address the failover standby HTTP server binds to (default: `127.0.0.1`), stored in `~/.dotacore/config.yaml`
+- `failover.port`: TCP port the failover standby HTTP server listens on (`1`–`65535`; default: `8765`), stored in `~/.dotacore/config.yaml`
+- `failover.target_url`: Base URL of the backup failover standby server (e.g. `http://100.x.y.z:8765`; default: empty), stored in `~/.dotacore/config.yaml`
+- `failover.ready_mode`: Condition that marks the failover backup ready (`match`, `dota`, or `always`; default: `match`), stored in `~/.dotacore/config.yaml`
+- `failover.launch_mode`: How the backup launches Dota 2 on failover (`steam_uri` or `direct`; default: `steam_uri`), stored in `~/.dotacore/config.yaml`
+- `failover.timeout_seconds`: Seconds without heartbeat while ready before backup launches Dota 2 (`5`–`120`; default: `15.0`), stored in `~/.dotacore/config.yaml`
+- `failover.interval_seconds`: Seconds between primary-to-backup failover heartbeats (`0.5`–`60`; default: `2.0`), stored in `~/.dotacore/config.yaml`
 
 # Environment Variables:
 
@@ -20,6 +27,15 @@ This file documents all the variables (including environment) that is used as co
 - `DOTACORE_CONFIG_DIR`: Directory containing DotaCore user config and encrypted credentials vault (default: `~/.dotacore`)
 - `DOTACORE_CONFIG_FILE`: Explicit path override for the user config file (default: `~/.dotacore/config.yaml`)
 - `DOTACORE_CREDENTIALS_FILE`: Explicit path override for the encrypted credentials vault (default: `~/.dotacore/credentials.enc.json`)
+- `DOTACORE_DISCORD_WEBHOOK`: Optional Discord webhook URL notified when failover launches Dota 2 (runtime override over stored `discord_webhook`)
+- `DOTACORE_FAILOVER_BIND`: Runtime override for `failover.bind_host`
+- `DOTACORE_FAILOVER_INTERVAL`: Runtime override for `failover.interval_seconds`
+- `DOTACORE_FAILOVER_LAUNCH_MODE`: Runtime override for `failover.launch_mode` (`steam_uri` or `direct`)
+- `DOTACORE_FAILOVER_PORT`: Runtime override for `failover.port`
+- `DOTACORE_FAILOVER_READY_MODE`: Runtime override for `failover.ready_mode` (`match`, `dota`, or `always`)
+- `DOTACORE_FAILOVER_TARGET_URL`: Runtime override for `failover.target_url`
+- `DOTACORE_FAILOVER_TIMEOUT`: Runtime override for `failover.timeout_seconds`
+- `DOTACORE_FAILOVER_TOKEN`: Shared HMAC-SHA256 secret authenticating primary-to-backup failover requests (runtime override over stored `failover_token`)
 - `DOTACORE_MASTER_PASSWORD`: Master password used to encrypt or unlock the local credentials vault when OS keyring is unavailable or `--backend vault` is selected
 - `DOTACORE_UI`: Frontend interface to launch (default: `cli`)
 - `OPENDOTA_API_KEY`: OpenDota API key for authenticated API requests (runtime override over stored `opendota_api_key`)

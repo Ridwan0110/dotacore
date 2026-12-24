@@ -20,7 +20,9 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `game.find` | `game` | `stable` | `find_game_installation`, `get_game_replays_directory` | No |
 | `game.compatibility` | `game` | `stable` | `read_steam_inf`, `check_game_compatibility` | Yes |
 | `game.copy_replay` | `game` | `stable` | `copy_replay_to_game` | Yes |
-| `game.launch` | `game` | `stable` | `check_dota_launch_support`, `launch_dota` | Yes |
+| `game.launch` | `game` | `stable` | `check_dota_launch_support`, `launch_dota`, `launch_dota_via_steam` | Yes |
+| `failover.sender` | `failover` | `stable` | `create_failover_client`, `is_dota_running` | No |
+| `failover.standby` | `failover` | `stable` | `create_failover_state_machine`, `create_failover_server`, `send_discord_notification` | No |
 | `watcher.engine` | `watcher` | `stable` | `create_watch_engine` | No |
 | `watcher.events` | `watcher` | `stable` | `get_console_log_path`, `create_log_watcher` | Yes |
 | `watcher.auto_accept` | `watcher` | `stable` | `accept_found_match`, `restore_previous_window_focus` | Yes |
@@ -48,6 +50,8 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `game.compatibility` | `supported` |
 | `game.copy_replay` | `supported` |
 | `game.launch` | `supported` |
+| `failover.sender` | `supported` |
+| `failover.standby` | `supported` |
 | `watcher.engine` | `supported` |
 | `watcher.events` | `supported` |
 | `watcher.auto_accept` | `supported` |
@@ -180,6 +184,32 @@ Safely validate installation, OS executable permissions, and Linux display befor
 - **Methods:**
   - `check_dota_launch_support(dota_path: Optional[Path] = None) -> tuple[bool, Optional[str], Optional[Path]]` — Check whether Dota 2 can be safely launched on this machine.
   - `launch_dota(dota_path: Optional[Path] = None, extra_args: Optional[list[str]] = None) -> LaunchDotaResult` — Validate safeguards and launch Dota 2 as a detached process.
+  - `launch_dota_via_steam(extra_args: Optional[list[str]] = None) -> LaunchDotaResult` — Launch Dota 2 through Steam using a steam:// URI.
+
+### Domain: `failover`
+
+#### `failover.sender` — Failover Heartbeat Sender
+
+Monitor local Dota 2 state and send HMAC-SHA256 signed heartbeats and stand-down signals to a backup standby machine.
+
+- **Status:** `stable`
+- **Runtime condition:** Requires a shared failover_token (DOTACORE_FAILOVER_TOKEN or credentials store). 'match' mode requires -condebug.
+- **Runtime probe attached:** No
+- **Methods:**
+  - `create_failover_client(target_url: str, token: str, timeout: float = 4.0) -> FailoverClient` — Create an HMAC-authenticated HTTP client for the backup failover standby server.
+  - `is_dota_running() -> bool` — Return True if a Dota 2 client process is currently running locally.
+
+#### `failover.standby` — Failover Standby Server
+
+Run an authenticated HTTP dead-man switch server (swappable backend) that launches Dota 2 and sends optional Discord alerts on primary outage.
+
+- **Status:** `stable`
+- **Runtime condition:** Uses hardened stdlib ThreadingHTTPServer by default behind FailoverServerBackend for easy future replacement.
+- **Runtime probe attached:** No
+- **Methods:**
+  - `create_failover_state_machine(timeout_seconds: float = 15.0, launch_mode: str = 'steam_uri', bind_label: str = '127.0.0.1:8765', dry_run: bool = False, is_running_fn: Optional[Callable[[], bool]] = None, launch_fn: Optional[Callable[[], LaunchDotaResult]] = None, notify_fn: Optional[Callable[[FailoverTriggerEvent], None]] = None, discord_webhook_configured: bool = False, on_info: Optional[Callable[[str], None]] = None, on_warning: Optional[Callable[[str], None]] = None, on_triggered: Optional[Callable[[FailoverTriggerEvent], None]] = None, on_recovered: Optional[Callable[[str], None]] = None) -> FailoverStandbyStateMachine` — Create the thread-safe dead-man switch state machine for the backup host.
+  - `create_failover_server(token: str, state_machine: FailoverStandbyStateMachine, host: str = '127.0.0.1', port: int = 8765, socket_timeout: float = 5.0) -> FailoverServerBackend` — Create the default swappable FailoverServerBackend bound to `host:port`.
+  - `send_discord_notification(webhook_url: str, title: str, description: str, color: int = 15158332, fields: Optional[list[dict[str, Any]]] = None, timeout: float = 4.0) -> FailoverNotifyResult` — Send a best-effort Discord webhook embed notification.
 
 ### Domain: `watcher`
 

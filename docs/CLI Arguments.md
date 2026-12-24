@@ -233,7 +233,7 @@ Save a secret credential without exposing it on the command line or shell histor
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
-| `key` | choice (`opendota_api_key`, `stratz_api_key`) | — | Credential key to store (opendota_api_key, stratz_api_key) |
+| `key` | choice (`discord_webhook`, `failover_token`, `opendota_api_key`, `stratz_api_key`) | — | Credential key to store (discord_webhook, failover_token, opendota_api_key, stratz_api_key) |
 
 **options**
 
@@ -264,7 +264,7 @@ Remove a stored credential entry without affecting shell environment variables.
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
-| `key` | choice (`opendota_api_key`, `stratz_api_key`) | — | Credential key to delete (opendota_api_key, stratz_api_key) |
+| `key` | choice (`discord_webhook`, `failover_token`, `opendota_api_key`, `stratz_api_key`) | — | Credential key to delete (discord_webhook, failover_token, opendota_api_key, stratz_api_key) |
 
 **options**
 
@@ -302,7 +302,7 @@ Display the effective value and active source (env, config, or default).
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
-| `key` | choice (`api.provider`) | — | Configuration key (api.provider) |
+| `key` | choice (`api.provider`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.target_url, failover.timeout_seconds) |
 
 **options**
 
@@ -320,7 +320,7 @@ Save a setting in ~/.dotacore/config.yaml (or --config-path).
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
-| `key` | choice (`api.provider`) | — | Configuration key (api.provider) |
+| `key` | choice (`api.provider`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.target_url, failover.timeout_seconds) |
 | `value` | `VALUE` | — | Value to assign to the configuration key |
 
 **options**
@@ -338,7 +338,7 @@ Delete a key from ~/.dotacore/config.yaml without changing env vars.
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
-| `key` | choice (`api.provider`) | — | Configuration key (api.provider) |
+| `key` | choice (`api.provider`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.target_url, failover.timeout_seconds) |
 
 **options**
 
@@ -358,6 +358,111 @@ Show effective values, defaults, active source, and env var overrides.
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
+
+### `dotacore.py failover`
+
+Connect a primary gaming PC to an always-on backup Windows machine over Tailscale/LAN so Dota 2 launches automatically after an unexpected shutdown.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+
+**Examples**
+
+```bash
+python dotacore.py failover standby --bind 100.64.0.2 --port 8765 --timeout 15
+python dotacore.py failover standby --bind 100.64.0.2 --dry-run
+python dotacore.py failover send --target http://100.64.0.2:8765
+python dotacore.py failover send --target http://100.64.0.2:8765 --ready-mode dota
+python dotacore.py failover status --target http://100.64.0.2:8765
+python dotacore.py failover stand-down --target http://100.64.0.2:8765
+python dotacore.py failover reset --target http://100.64.0.2:8765
+```
+
+#### `dotacore.py failover standby` (aliases: `listen`, `server`)
+
+Start the authenticated HTTP dead-man switch listener on the backup machine.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--bind` | `IP` | — | IP address to bind (overrides failover.bind_host; default: 127.0.0.1) |
+| `--port` | `PORT` | — | TCP port to listen on (overrides failover.port; default: 8765) |
+| `--timeout` | `SEC` | — | Seconds without heartbeat while ready before triggering launch (default: 15) |
+| `--launch-mode` | choice (`steam_uri`, `direct`) | — | How to launch Dota 2 on trigger (overrides failover.launch_mode; default: steam_uri) |
+| `--discord-webhook` | `URL` | — | One-shot Discord webhook URL override (persistent value is stored via credentials set discord_webhook) |
+| `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override for --launch-mode direct |
+| `--dota-launch-options` | `OPTS` | — | Raw Dota 2 launch options string passed on failover launch (quote it, e.g. "-novid -condebug") |
+| `--dry-run` | flag | `False` | Log and notify on trigger without actually launching Dota 2 |
+
+#### `dotacore.py failover send` (alias: `heartbeat`)
+
+Monitor local Dota 2 state and send heartbeats; sends stand-down on clean exit.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--target` | `URL` | — | Backup standby server URL (overrides failover.target_url, e.g. http://100.x.y.z:8765) |
+| `--interval` | `SEC` | — | Seconds between heartbeats (overrides failover.interval_seconds; default: 2) |
+| `--ready-mode` | choice (`match`, `dota`, `always`) | — | Condition to mark backup ready (overrides failover.ready_mode; default: match) |
+| `--sender-id` | `NAME` | — | Identifier reported to the backup server (default: hostname) |
+| `--dota-log-path` | `PATH` | — | Custom path to Dota 2 game/dota/console.log for --ready-mode match |
+
+#### `dotacore.py failover status`
+
+Fetch the sanitized standby status snapshot via HMAC-authenticated GET /api/v1/status.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--target` | `URL` | — | Backup standby server URL (overrides failover.target_url) |
+| `--json` | flag | `False` | Print output as machine-readable JSON |
+
+#### `dotacore.py failover stand-down`
+
+Send an authenticated stand-down request so the backup returns to idle.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--target` | `URL` | — | Backup standby server URL (overrides failover.target_url) |
+| `--reason` | `TEXT` | `manual_cli` | Stand-down reason recorded by the backup server (default: manual_cli) |
+| `--sender-id` | `NAME` | — | Identifier reported to the backup server (default: hostname) |
+
+#### `dotacore.py failover reset`
+
+Send an authenticated reset request so the backup can become ready again.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--target` | `URL` | — | Backup standby server URL (overrides failover.target_url) |
+| `--reason` | `TEXT` | `manual_reset` | Reset reason recorded by the backup server (default: manual_reset) |
+| `--sender-id` | `NAME` | — | Identifier reported to the backup server (default: hostname) |
 
 ## Examples
 
