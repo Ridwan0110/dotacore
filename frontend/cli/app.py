@@ -49,6 +49,7 @@ class CLIApp:
             "game.find",
             "game.compatibility",
             "game.copy_replay",
+            "game.launch",
             "watcher.engine",
             "watcher.events",
             "watcher.auto_accept",
@@ -83,7 +84,12 @@ class CLIApp:
         provider_name: Optional[str] = None,
     ):
         self.ui = TerminalUI()
-        self.service = DotaCoreService(api_key=api_key, provider_name=provider_name)
+        self.dota_path: Optional[Path] = Path(dota_path) if dota_path is not None else None
+        self.service = DotaCoreService(
+            api_key=api_key,
+            provider_name=provider_name,
+            dota_path=self.dota_path,
+        )
         self.profile_id = profile_id
         self.match_id = match_id
         self.limit = limit
@@ -91,7 +97,6 @@ class CLIApp:
         self.expanded_scoreboard = expanded_scoreboard
         self.download_replay = download_replay
         self.output_dir: Optional[Path] = Path(output_dir) if output_dir is not None else None
-        self.dota_path: Optional[Path] = Path(dota_path) if dota_path is not None else None
         self.archive_dir: Optional[Path] = Path(archive_dir) if archive_dir is not None else None
         self.auto_decompress = auto_decompress
         self.keep_archive = keep_archive

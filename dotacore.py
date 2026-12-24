@@ -41,7 +41,8 @@ def build_parser() -> argparse.ArgumentParser:
             "  python dotacore.py -m https://www.dotabuff.com/matches/9032315904 --expanded-scoreboard --download-replay\n"
             "  python dotacore.py -m 9032315904 --download-replay -o ./my_replays --keep-archive\n"
             "  python dotacore.py -p 86745124 --limit 10 --offset 0\n"
-            "  python dotacore.py --watch --auto-accept-match"
+            "  python dotacore.py --watch --auto-accept-match\n"
+            "  python dotacore.py --launch-dota"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -56,6 +57,18 @@ def build_parser() -> argparse.ArgumentParser:
         choices=SUPPORTED_API_PROVIDERS,
         default=None,
         help="One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml)",
+    )
+    parser.add_argument(
+        "--dota-path",
+        metavar="DIR",
+        type=str,
+        default=None,
+        help="Explicit Dota 2 installation directory override at runtime",
+    )
+    parser.add_argument(
+        "--launch-dota",
+        action="store_true",
+        help="Launch the Dota 2 client after verifying executable, OS compatibility, and display availability",
     )
 
     match_group = parser.add_argument_group("match lookup & replays")
@@ -86,13 +99,6 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         default=None,
         help="Save replay to a custom directory instead of Dota 2's replays folder (requires --download-replay)",
-    )
-    match_group.add_argument(
-        "--dota-path",
-        metavar="DIR",
-        type=str,
-        default=None,
-        help="Explicit Dota 2 installation directory override (requires --download-replay)",
     )
     match_group.add_argument(
         "--keep-archive",
@@ -771,7 +777,6 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
 
     download_only_flags = (
         ("--output-dir", args.output_dir is not None),
-        ("--dota-path", args.dota_path is not None),
         ("--keep-archive", bool(args.keep_archive)),
         ("--no-decompress", bool(args.no_decompress)),
         ("--no-parse", bool(args.no_parse)),
@@ -1134,15 +1139,35 @@ def main(argv: Optional[List[str]] = None) -> int:
         args.match_id is not None
         or args.profile_id is not None
         or args.watch
+        or args.launch_dota
         or args.ui != "cli"
     )
     if not has_action:
         parser.print_help()
         return 0
 
+    selected_dota_path = Path(args.dota_path) if args.dota_path else None
+
+    if args.launch_dota and not (args.match_id is not None or args.profile_id is not None or args.watch):
+        ui = TerminalUI()
+        service = DotaCoreService(provider_name=selected_provider, dota_path=selected_dota_path)
+        launch_res = service.launch_dota()
+        if launch_res.ok:
+            ui.print_success(launch_res.message)
+            return 0
+        ui.print_error(launch_res.message)
+        return 1
+
     if args.watch:
         ui = TerminalUI()
-        service = DotaCoreService(provider_name=selected_provider)
+        service = DotaCoreService(provider_name=selected_provider, dota_path=selected_dota_path)
+        if args.launch_dota:
+            launch_res = service.launch_dota()
+            if launch_res.ok:
+                ui.print_success(launch_res.message)
+            else:
+                ui.print_error(launch_res.message)
+                return 1
         runner = MatchWatchRunner(
             ui=ui,
             service=service,
@@ -1171,14 +1196,24 @@ def main(argv: Optional[List[str]] = None) -> int:
         expanded_scoreboard=args.expanded_scoreboard,
         download_replay=args.download_replay,
         output_dir=Path(args.output_dir) if args.output_dir else None,
-        dota_path=Path(args.dota_path) if args.dota_path else None,
+        dota_path=selected_dota_path,
         auto_decompress=not args.no_decompress,
         keep_archive=args.keep_archive,
         auto_parse=not args.no_parse,
         force=args.force,
         provider_name=selected_provider,
     )
-    return result if isinstance(result, int) and not isinstance(result, bool) else 0
+    exit_code = result if isinstance(result, int) and not isinstance(result, bool) else 0
+    if args.launch_dota and exit_code == 0:
+        ui = TerminalUI()
+        service = DotaCoreService(provider_name=selected_provider, dota_path=selected_dota_path)
+        launch_res = service.launch_dota()
+        if launch_res.ok:
+            ui.print_success(launch_res.message)
+            return 0
+        ui.print_error(launch_res.message)
+        return 1
+    return exit_code
 
 
 if __name__ == "__main__":
