@@ -9,9 +9,9 @@ This file documents all the variables (including environment) that is used as co
 
 ## Optional Config Variables
 - `api.provider`: Active Dota 2 match data API provider (`opendota` or `stratz`; default: `opendota`), stored in `~/.dotacore/config.yaml`
-- `failover.bind_host`: IP address the failover standby HTTP server binds to (default: `127.0.0.1`), stored in `~/.dotacore/config.yaml`
-- `failover.port`: TCP port the failover standby HTTP server listens on (`1`–`65535`; default: `8765`), stored in `~/.dotacore/config.yaml`
-- `failover.target_url`: Base URL of the backup failover standby server (e.g. `http://100.x.y.z:8765`; default: empty), stored in `~/.dotacore/config.yaml`
+- `failover.bind_host`: IP address the failover HTTP server binds to (default: `127.0.0.1`), stored in `~/.dotacore/config.yaml`
+- `failover.port`: TCP port the failover HTTP server listens on (`1`–`65535`; default: `8765`), stored in `~/.dotacore/config.yaml`
+- `failover.target_url`: Base URL of the backup failover server (e.g. `http://100.x.y.z:8765`; default: empty), stored in `~/.dotacore/config.yaml`
 - `failover.ready_mode`: Condition that marks the failover backup ready (`match`, `dota`, or `always`; default: `match`), stored in `~/.dotacore/config.yaml`
 - `failover.launch_mode`: How the backup launches Dota 2 on failover (`steam_uri` or `direct`; default: `steam_uri`), stored in `~/.dotacore/config.yaml`
 - `failover.timeout_seconds`: Seconds without heartbeat while ready before backup launches Dota 2 (`5`–`120`; default: `15.0`), stored in `~/.dotacore/config.yaml`

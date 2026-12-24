@@ -12,7 +12,7 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 
 | Group | Argument Count | Flags |
 | --- | --- | --- |
-| `options` | 6 | `-h`, `--ui`, `--provider`, `--dota-path`, `--launch-dota`, `--dota-launch-options` |
+| `options` | 4 | `-h`, `--ui`, `--provider`, `--dota-path` |
 | `match lookup & replays` | 8 | `--match-id`, `--expanded-scoreboard`, `--download-replay`, `--output-dir`, `--keep-archive`, `--no-decompress`, `--no-parse`, `--force` |
 | `player profile history` | 3 | `--profile`, `--limit`, `--offset` |
 | `watch mode` | 5 | `--watch`, `--auto-accept-match`, `--restore-focus-on-match-accept`, `--dry-run-auto-accept`, `--dota-log-path` |
@@ -27,8 +27,6 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 | `--ui` | choice (`cli`) | `cli` | Frontend interface to launch (default: cli) |
 | `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml) |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override at runtime |
-| `--launch-dota` | flag | `False` | Launch the Dota 2 client after verifying executable, OS compatibility, and display availability |
-| `--dota-launch-options` | `OPTS` | — | Raw Dota 2 launch options string passed to the game (quote it, e.g. "-novid -condebug"; outer whitespace is trimmed; requires --launch-dota) |
 
 ### match lookup & replays
 
@@ -374,8 +372,10 @@ Connect a primary gaming PC to an always-on backup Windows machine over Tailscal
 **Examples**
 
 ```bash
-python dotacore.py failover standby --bind 100.64.0.2 --port 8765 --timeout 15
-python dotacore.py failover standby --bind 100.64.0.2 --dry-run
+python dotacore.py failover setup
+python dotacore.py failover setup --role server
+python dotacore.py failover server --bind 100.64.0.2 --port 8765 --timeout 15
+python dotacore.py failover server --bind 100.64.0.2 --dry-run
 python dotacore.py failover send --target http://100.64.0.2:8765
 python dotacore.py failover send --target http://100.64.0.2:8765 --ready-mode dota
 python dotacore.py failover status --target http://100.64.0.2:8765
@@ -383,7 +383,7 @@ python dotacore.py failover stand-down --target http://100.64.0.2:8765
 python dotacore.py failover reset --target http://100.64.0.2:8765
 ```
 
-#### `dotacore.py failover standby` (aliases: `listen`, `server`)
+#### `dotacore.py failover server` (aliases: `standby`, `listen`)
 
 Start the authenticated HTTP dead-man switch listener on the backup machine.
 
@@ -414,7 +414,7 @@ Monitor local Dota 2 state and send heartbeats; sends stand-down on clean exit.
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
 | `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
-| `--target` | `URL` | — | Backup standby server URL (overrides failover.target_url, e.g. http://100.x.y.z:8765) |
+| `--target` | `URL` | — | Backup failover server URL (overrides failover.target_url, e.g. http://100.x.y.z:8765) |
 | `--interval` | `SEC` | — | Seconds between heartbeats (overrides failover.interval_seconds; default: 2) |
 | `--ready-mode` | choice (`match`, `dota`, `always`) | — | Condition to mark backup ready (overrides failover.ready_mode; default: match) |
 | `--sender-id` | `NAME` | — | Identifier reported to the backup server (default: hostname) |
@@ -422,7 +422,7 @@ Monitor local Dota 2 state and send heartbeats; sends stand-down on clean exit.
 
 #### `dotacore.py failover status`
 
-Fetch the sanitized standby status snapshot via HMAC-authenticated GET /api/v1/status.
+Fetch the sanitized failover server status snapshot via HMAC-authenticated GET /api/v1/status.
 
 **options**
 
@@ -431,7 +431,7 @@ Fetch the sanitized standby status snapshot via HMAC-authenticated GET /api/v1/s
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
 | `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
-| `--target` | `URL` | — | Backup standby server URL (overrides failover.target_url) |
+| `--target` | `URL` | — | Backup failover server URL (overrides failover.target_url) |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
 #### `dotacore.py failover stand-down`
@@ -445,7 +445,7 @@ Send an authenticated stand-down request so the backup returns to idle.
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
 | `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
-| `--target` | `URL` | — | Backup standby server URL (overrides failover.target_url) |
+| `--target` | `URL` | — | Backup failover server URL (overrides failover.target_url) |
 | `--reason` | `TEXT` | `manual_cli` | Stand-down reason recorded by the backup server (default: manual_cli) |
 | `--sender-id` | `NAME` | — | Identifier reported to the backup server (default: hostname) |
 
@@ -460,9 +460,45 @@ Send an authenticated reset request so the backup can become ready again.
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
 | `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
-| `--target` | `URL` | — | Backup standby server URL (overrides failover.target_url) |
+| `--target` | `URL` | — | Backup failover server URL (overrides failover.target_url) |
 | `--reason` | `TEXT` | `manual_reset` | Reset reason recorded by the backup server (default: manual_reset) |
 | `--sender-id` | `NAME` | — | Identifier reported to the backup server (default: hostname) |
+
+#### `dotacore.py failover setup` (aliases: `init`, `configure`)
+
+Guided macro that writes persistent failover settings to ~/.dotacore/config.yaml and stores failover_token / discord_webhook securely via CredentialManager. Leave any prompt empty to skip it.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--role` | choice (`server`, `send`, `both`) | — | Which side of failover to configure (prompts if omitted) |
+| `--backend` | choice (`auto`, `keyring`, `vault`) | `auto` | Secret storage backend for failover_token and discord_webhook (default: auto) |
+
+### `dotacore.py launch-dota`
+
+Launch Dota 2 safely after checking display availability (Linux/Docker), executable existence, and OS permissions (for --launch-mode direct), or delegate launching to Steam via a steam:// URI.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--launch-mode` | choice (`steam_uri`, `direct`) | `steam_uri` | How to launch Dota 2: Steam URI or direct executable (default: steam_uri) |
+| `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override (for --launch-mode direct) |
+| `--dota-launch-options` | `OPTS` | — | Raw Dota 2 launch options string passed to the game (quote it, e.g. "-novid -condebug"; outer whitespace is trimmed) |
+
+**Examples**
+
+```bash
+python dotacore.py launch-dota
+python dotacore.py launch-dota --launch-mode steam_uri
+python dotacore.py launch-dota --dota-path "D:/SteamLibrary/steamapps/common/dota 2 beta"
+python dotacore.py launch-dota --dota-launch-options "-novid -condebug"
+```
 
 ## Examples
 
@@ -474,8 +510,7 @@ python dotacore.py -m https://www.dotabuff.com/matches/9032315904 --expanded-sco
 python dotacore.py -m 9032315904 --download-replay -o ./my_replays --keep-archive
 python dotacore.py -p 86745124 --limit 10 --offset 0
 python dotacore.py --watch --auto-accept-match
-python dotacore.py --launch-dota
-python dotacore.py --launch-dota --dota-launch-options "-novid -condebug"
+python dotacore.py launch-dota
 ```
 
 ## Exit Codes

@@ -81,7 +81,7 @@ dotacore/
 │   ├── test_downloader.py      # Decompression (zstd, bz2, gz, raw), downloads, headers
 │   ├── test_api.py             # OpenDota endpoints, player match queries, parse polling, errors
 │   ├── test_game_finder.py     # Steam library detection & version compatibility
-│   ├── test_launch_dota.py     # --launch-dota safeguards, display check, and standalone --dota-path
+│   ├── test_launch_dota.py     # launch-dota subcommand, safeguards, steam_uri mode, and standalone --dota-path
 │   ├── test_app.py             # CLI application flow integration tests (matches & profile search)
 │   ├── test_service.py         # DotaCoreService, WorkflowEngine, and backend independence checks
 │   ├── test_capabilities.py    # Capability metadata, runtime probes, frontend alignment, doc drift
@@ -138,7 +138,7 @@ dotacore/
 │       ├── archives.py         # ArchivesCLI handler for `archive list|check|repair|copy|delete`
 │       ├── config_cli.py       # ConfigCLI handler for `config get|set|unset|list`
 │       ├── credentials.py      # CredentialsCLI handler for `credentials set|status|delete`
-│       ├── failover.py         # FailoverCLI handler for `failover standby|send|status|stand-down|reset`
+│       ├── failover.py         # FailoverCLI handler for `failover setup|server|send|status|stand-down|reset`
 │       ├── styles.py           # ANSI color styles and text painter
 │       ├── ui.py               # TerminalUI implementing BaseUI
 │       ├── watcher.py          # MatchWatchRunner wiring CLI watch flags into WatchEngine
