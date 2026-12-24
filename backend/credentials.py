@@ -72,6 +72,18 @@ KNOWN_CREDENTIALS: dict[str, CredentialSpec] = {
         label="OpenDota API Key",
         description="Optional API key for higher OpenDota API rate limits.",
     ),
+    "failover_token": CredentialSpec(
+        name="failover_token",
+        env_var="DOTACORE_FAILOVER_TOKEN",
+        label="Failover Shared Secret",
+        description="HMAC-SHA256 shared secret authenticating primary-to-backup failover requests.",
+    ),
+    "discord_webhook": CredentialSpec(
+        name="discord_webhook",
+        env_var="DOTACORE_DISCORD_WEBHOOK",
+        label="Discord Webhook URL",
+        description="Optional Discord webhook URL notified when failover launches Dota 2.",
+    ),
 }
 
 

@@ -16,6 +16,25 @@ from .config import (
     CREDENTIALS_ENV_DIR_VAR,
     DEFAULT_API_PROVIDER,
     DEFAULT_CONFIG_DIR,
+    FAILOVER_BIND_ENV_VAR,
+    FAILOVER_DEFAULT_HOST,
+    FAILOVER_DEFAULT_LAUNCH_MODE,
+    FAILOVER_DEFAULT_PORT,
+    FAILOVER_DEFAULT_READY_MODE,
+    FAILOVER_HEARTBEAT_INTERVAL_SECONDS,
+    FAILOVER_INTERVAL_ENV_VAR,
+    FAILOVER_LAUNCH_MODE_ENV_VAR,
+    FAILOVER_LAUNCH_MODES,
+    FAILOVER_MAX_INTERVAL_SECONDS,
+    FAILOVER_MAX_TIMEOUT_SECONDS,
+    FAILOVER_MIN_INTERVAL_SECONDS,
+    FAILOVER_MIN_TIMEOUT_SECONDS,
+    FAILOVER_PORT_ENV_VAR,
+    FAILOVER_READY_MODE_ENV_VAR,
+    FAILOVER_READY_MODES,
+    FAILOVER_TARGET_URL_ENV_VAR,
+    FAILOVER_TIMEOUT_ENV_VAR,
+    FAILOVER_TIMEOUT_SECONDS,
     SUPPORTED_API_PROVIDERS,
 )
 from .exceptions import DotaCoreError
@@ -36,6 +55,9 @@ class ConfigKeySpec:
     description: str
     env_var: Optional[str] = None
     choices: Optional[Tuple[str, ...]] = None
+    value_type: str = "str"  # "str" | "int" | "float"
+    min_value: Optional[float] = None
+    max_value: Optional[float] = None
 
 
 KNOWN_CONFIG_KEYS: dict[str, ConfigKeySpec] = {
@@ -45,6 +67,59 @@ KNOWN_CONFIG_KEYS: dict[str, ConfigKeySpec] = {
         description="Active Dota 2 match data API provider.",
         env_var=API_PROVIDER_ENV_VAR,
         choices=SUPPORTED_API_PROVIDERS,
+    ),
+    "failover.bind_host": ConfigKeySpec(
+        key="failover.bind_host",
+        default=FAILOVER_DEFAULT_HOST,
+        description="IP address the failover standby HTTP server binds to (e.g. Tailscale IP).",
+        env_var=FAILOVER_BIND_ENV_VAR,
+    ),
+    "failover.port": ConfigKeySpec(
+        key="failover.port",
+        default=FAILOVER_DEFAULT_PORT,
+        description="TCP port the failover standby HTTP server listens on.",
+        env_var=FAILOVER_PORT_ENV_VAR,
+        value_type="int",
+        min_value=1,
+        max_value=65535,
+    ),
+    "failover.target_url": ConfigKeySpec(
+        key="failover.target_url",
+        default="",
+        description="Base URL of the backup failover standby server (e.g. http://100.x.y.z:8765).",
+        env_var=FAILOVER_TARGET_URL_ENV_VAR,
+    ),
+    "failover.ready_mode": ConfigKeySpec(
+        key="failover.ready_mode",
+        default=FAILOVER_DEFAULT_READY_MODE,
+        description="Condition that marks the failover backup ready (match, dota, or always).",
+        env_var=FAILOVER_READY_MODE_ENV_VAR,
+        choices=FAILOVER_READY_MODES,
+    ),
+    "failover.launch_mode": ConfigKeySpec(
+        key="failover.launch_mode",
+        default=FAILOVER_DEFAULT_LAUNCH_MODE,
+        description="How the backup launches Dota 2 on failover (steam_uri or direct).",
+        env_var=FAILOVER_LAUNCH_MODE_ENV_VAR,
+        choices=FAILOVER_LAUNCH_MODES,
+    ),
+    "failover.timeout_seconds": ConfigKeySpec(
+        key="failover.timeout_seconds",
+        default=FAILOVER_TIMEOUT_SECONDS,
+        description="Seconds without heartbeat while ready before backup launches Dota 2.",
+        env_var=FAILOVER_TIMEOUT_ENV_VAR,
+        value_type="float",
+        min_value=FAILOVER_MIN_TIMEOUT_SECONDS,
+        max_value=FAILOVER_MAX_TIMEOUT_SECONDS,
+    ),
+    "failover.interval_seconds": ConfigKeySpec(
+        key="failover.interval_seconds",
+        default=FAILOVER_HEARTBEAT_INTERVAL_SECONDS,
+        description="Seconds between primary-to-backup failover heartbeats.",
+        env_var=FAILOVER_INTERVAL_ENV_VAR,
+        value_type="float",
+        min_value=FAILOVER_MIN_INTERVAL_SECONDS,
+        max_value=FAILOVER_MAX_INTERVAL_SECONDS,
     ),
 }
 
@@ -142,7 +217,43 @@ class AppConfigManager:
                     f"Invalid value '{raw_value}' for '{spec.key}'. Expected one of: {allowed}"
                 )
             return val
-        return raw_value
+        if spec.value_type == "int":
+            if isinstance(raw_value, bool):
+                raise ValueError(f"Invalid integer value '{raw_value}' for '{spec.key}'.")
+            try:
+                ival = int(str(raw_value).strip())
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Invalid integer value '{raw_value}' for '{spec.key}'."
+                ) from exc
+            if spec.min_value is not None and ival < spec.min_value:
+                raise ValueError(
+                    f"Value '{ival}' for '{spec.key}' must be >= {int(spec.min_value)}."
+                )
+            if spec.max_value is not None and ival > spec.max_value:
+                raise ValueError(
+                    f"Value '{ival}' for '{spec.key}' must be <= {int(spec.max_value)}."
+                )
+            return ival
+        if spec.value_type == "float":
+            if isinstance(raw_value, bool):
+                raise ValueError(f"Invalid numeric value '{raw_value}' for '{spec.key}'.")
+            try:
+                fval = float(str(raw_value).strip())
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Invalid numeric value '{raw_value}' for '{spec.key}'."
+                ) from exc
+            if spec.min_value is not None and fval < spec.min_value:
+                raise ValueError(
+                    f"Value '{fval}' for '{spec.key}' must be >= {spec.min_value:g}."
+                )
+            if spec.max_value is not None and fval > spec.max_value:
+                raise ValueError(
+                    f"Value '{fval}' for '{spec.key}' must be <= {spec.max_value:g}."
+                )
+            return fval
+        return str(raw_value).strip()
 
     def get_value(self, key: str, *, include_env: bool = True) -> Any:
         spec = self.get_spec(key)

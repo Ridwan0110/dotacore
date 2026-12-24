@@ -9,6 +9,9 @@ import shutil
 import subprocess
 import sys
 from typing import Any, Optional, Sequence, Tuple
+from urllib.parse import quote
+
+from .config import FAILOVER_DOTA_APP_ID
 
 
 @dataclass(frozen=True)
@@ -359,6 +362,140 @@ class DotaGameFinder:
             message=f"Launched Dota 2: {exe_path} (pid={proc.pid})",
             executable=exe_path,
             pid=proc.pid,
+        )
+
+    @classmethod
+    def is_dota_running(cls, *, platform_name: Optional[str] = None) -> bool:
+        """Return True if a Dota 2 client process appears to be running on this machine."""
+        plat = sys.platform if platform_name is None else platform_name
+        if plat == "win32":
+            return cls._is_process_running_windows("dota2.exe")
+        try:
+            proc = subprocess.run(
+                ["pgrep", "-x", "dota2"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+                check=False,
+            )
+            return proc.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    @staticmethod
+    def _is_process_running_windows(image_name: str) -> bool:
+        """Check whether an executable image name is running using Win32 Toolhelp32."""
+        target = image_name.lower()
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            TH32CS_SNAPPROCESS = 0x00000002
+            INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+
+            class PROCESSENTRY32W(ctypes.Structure):
+                _fields_ = [
+                    ("dwSize", wintypes.DWORD),
+                    ("cntUsage", wintypes.DWORD),
+                    ("th32ProcessID", wintypes.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t),
+                    ("th32ModuleID", wintypes.DWORD),
+                    ("cntThreads", wintypes.DWORD),
+                    ("th32ParentProcessID", wintypes.DWORD),
+                    ("pcPriClassBase", ctypes.c_long),
+                    ("dwFlags", wintypes.DWORD),
+                    ("szExeFile", wintypes.WCHAR * 260),
+                ]
+
+            kernel32 = ctypes.windll.kernel32
+            kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+            kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+            kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+            kernel32.Process32FirstW.restype = wintypes.BOOL
+            kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+            kernel32.Process32NextW.restype = wintypes.BOOL
+            kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+            snapshot = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+            if not snapshot or snapshot == INVALID_HANDLE_VALUE:
+                return False
+
+            try:
+                entry = PROCESSENTRY32W()
+                entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+                if not kernel32.Process32FirstW(snapshot, ctypes.byref(entry)):
+                    return False
+                while True:
+                    if str(entry.szExeFile).lower() == target:
+                        return True
+                    if not kernel32.Process32NextW(snapshot, ctypes.byref(entry)):
+                        break
+                return False
+            finally:
+                kernel32.CloseHandle(snapshot)
+        except Exception:
+            return False
+
+    @classmethod
+    def build_steam_launch_uri(
+        cls,
+        *,
+        app_id: int = FAILOVER_DOTA_APP_ID,
+        extra_args: Optional[Sequence[str]] = None,
+    ) -> str:
+        """Build the Steam protocol URI for launching Dota 2."""
+        args = [str(a) for a in (extra_args or ()) if str(a).strip()]
+        if not args:
+            return f"steam://rungameid/{int(app_id)}"
+        encoded = quote(" ".join(args), safe="")
+        return f"steam://run/{int(app_id)}//{encoded}/"
+
+    @classmethod
+    def launch_dota_via_steam(
+        cls,
+        *,
+        extra_args: Optional[Sequence[str]] = None,
+        platform_name: Optional[str] = None,
+        environ: Optional[dict[str, str]] = None,
+    ) -> LaunchDotaResult:
+        """Launch Dota 2 through the Steam client using a steam:// URI."""
+        plat = sys.platform if platform_name is None else platform_name
+        display_ok, display_reason = cls.has_display_environment(
+            platform_name=plat,
+            environ=environ,
+        )
+        if not display_ok:
+            return LaunchDotaResult(ok=False, message=display_reason or "No display server detected.")
+
+        uri = cls.build_steam_launch_uri(extra_args=extra_args)
+        try:
+            if plat == "win32":
+                os.startfile(uri)  # type: ignore[attr-defined]
+            elif plat == "darwin":
+                subprocess.Popen(
+                    ["open", uri],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+            else:
+                subprocess.Popen(
+                    ["xdg-open", uri],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+        except OSError as exc:
+            return LaunchDotaResult(
+                ok=False,
+                message=f"Failed to invoke Steam URI '{uri}': {exc}",
+            )
+
+        return LaunchDotaResult(
+            ok=True,
+            message=f"Requested Dota 2 launch via Steam URI: {uri}",
         )
 
     @staticmethod

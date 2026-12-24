@@ -65,3 +65,15 @@ class CredentialStoreUnavailableError(CredentialError):
 
 class CredentialDecryptionError(CredentialError):
     """Raised when decrypting an encrypted credential vault fails (wrong password or tampered data)."""
+
+
+class FailoverError(DotaCoreError):
+    """Base exception for outage failover operations."""
+
+
+class FailoverAuthError(FailoverError):
+    """Raised when failover HMAC authentication fails or a token is missing."""
+
+
+class FailoverTransportError(FailoverError):
+    """Raised when failover HTTP communication fails."""
