@@ -391,11 +391,12 @@ def test_failover_config_keys_credentials_and_cli(tmp_path: Path, capsys: pytest
     with patch.object(creds, "get_secret", return_value=None):
         svc = DotaCoreService(config=cfg, credentials=creds)
         cli = FailoverCLI(ui=TerminalUI(), service=svc)
-        assert cli.standby_command(dry_run=True) == 1
+        assert cli.server_command(dry_run=True) == 1
 
     # Subcommand help works cleanly
     assert dotacore.main(["failover"]) == 0
     out = capsys.readouterr().out
+    assert "server" in out
     assert "standby" in out
     assert "send" in out
     assert "stand-down" in out
@@ -410,3 +411,73 @@ def test_failover_config_keys_credentials_and_cli(tmp_path: Path, capsys: pytest
     fields = build_trigger_discord_fields(ev)
     names = {f["name"] for f in fields}
     assert {"Sender", "Ready Mode", "Launch Mode", "Lobby ID", "Mode"}.issubset(names)
+
+
+def test_failover_setup_wizard_skips_and_saves(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    class _FakeKeyring:
+        def __init__(self):
+            self.data: dict[str, str] = {}
+
+        def is_available(self):
+            return (True, None)
+
+        def get(self, key: str):
+            return self.data.get(key)
+
+        def set(self, key: str, value: str) -> None:
+            self.data[key] = value
+
+        def delete(self, key: str) -> bool:
+            return self.data.pop(key, None) is not None
+
+    cfg = AppConfigManager(config_path=tmp_path / "config.yaml", env={})
+    kr = _FakeKeyring()
+    creds = CredentialManager(vault_path=tmp_path / "vault.enc.json", keyring_backend=kr, env={})
+    svc = DotaCoreService(config=cfg, credentials=creds)
+    cli = FailoverCLI(ui=TerminalUI(), service=svc)
+
+    # Role=both: invalid port re-prompts, empty optional fields skip cleanly, 'gen' creates token
+    answers = iter([
+        "100.64.0.2",              # bind_host
+        "99999",                   # invalid port -> re-prompt
+        "8800",                    # valid port
+        "",                        # launch_mode skip
+        "20",                      # timeout_seconds
+        "not-a-url",               # invalid target_url -> re-prompt
+        "http://100.64.0.2:8800",  # valid target_url
+        "dota",                    # ready_mode
+        "",                        # interval_seconds skip
+    ])
+    secrets_in = iter([
+        "gen",                                       # failover_token generated
+        "https://discord.com/api/webhooks/1/secret", # discord_webhook
+    ])
+    rc = cli.setup_command(
+        role="both",
+        input_fn=lambda _p: next(answers),
+        secret_input_fn=lambda _p: next(secrets_in),
+    )
+    assert rc == 0
+    assert cfg.get_value("failover.bind_host") == "100.64.0.2"
+    assert cfg.get_value("failover.port") == 8800
+    assert cfg.get_value("failover.launch_mode") == "steam_uri"
+    assert cfg.get_value("failover.timeout_seconds") == 20.0
+    assert cfg.get_value("failover.target_url") == "http://100.64.0.2:8800"
+    assert cfg.get_value("failover.ready_mode") == "dota"
+    assert cfg.get_value("failover.interval_seconds") == 2.0
+    assert len(kr.data["failover_token"]) == 64
+    assert kr.data["discord_webhook"] == "https://discord.com/api/webhooks/1/secret"
+
+    out = capsys.readouterr().out
+    assert kr.data["failover_token"] in out  # generated token shown once for copying
+    assert "webhooks/1/secret" not in out    # webhook never echoed back
+
+    # Second run skipping everything leaves existing values untouched
+    rc2 = cli.setup_command(
+        role="server",
+        input_fn=lambda _p: "",
+        secret_input_fn=lambda _p: "",
+    )
+    assert rc2 == 0
+    assert cfg.get_value("failover.port") == 8800
+    assert kr.data["discord_webhook"] == "https://discord.com/api/webhooks/1/secret"
