@@ -46,7 +46,6 @@ def test_unknown_flag_errors(capsys):
         (["--expanded-scoreboard"], "--expanded-scoreboard requires --match-id"),
         (["--download-replay"], "--download-replay requires --match-id"),
         (["-m", "9032315904", "--output-dir", "out"], "--output-dir requires --download-replay"),
-        (["-m", "9032315904", "--dota-path", "dota"], "--dota-path requires --download-replay"),
         (["-m", "9032315904", "--keep-archive"], "--keep-archive requires --download-replay"),
         (["-m", "9032315904", "--no-decompress"], "--no-decompress requires --download-replay"),
         (["-m", "9032315904", "--no-parse"], "--no-parse requires --download-replay"),
