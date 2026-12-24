@@ -129,42 +129,58 @@ def test_dota_path_is_standalone_runtime_override(tmp_path: Path):
 
 
 def test_cli_launch_dota_standalone_and_failure(tmp_path: Path, capsys):
+    ok_steam = LaunchDotaResult(ok=True, message="Launched via Steam URI")
+    with patch("backend.service.DotaCoreService.launch_dota_via_steam", return_value=ok_steam) as mock_steam:
+        assert dotacore.main(["launch-dota"]) == 0
+    mock_steam.assert_called_once()
+    assert "Steam URI" in capsys.readouterr().out
+
     ok_res = LaunchDotaResult(ok=True, message="Launched Dota 2 (pid=123)", pid=123)
     with patch("backend.service.DotaCoreService.launch_dota", return_value=ok_res):
-        assert dotacore.main(["--launch-dota", "--dota-path", str(tmp_path)]) == 0
+        assert dotacore.main(["launch-dota", "--launch-mode", "direct", "--dota-path", str(tmp_path)]) == 0
     assert "pid=123" in capsys.readouterr().out
 
     fail_res = LaunchDotaResult(ok=False, message="No display server detected")
-    with patch("backend.service.DotaCoreService.launch_dota", return_value=fail_res):
-        assert dotacore.main(["--launch-dota"]) == 1
+    with patch("backend.service.DotaCoreService.launch_dota_via_steam", return_value=fail_res):
+        assert dotacore.main(["launch-dota"]) == 1
     assert "No display server detected" in capsys.readouterr().out
 
 
-def test_cli_launch_dota_with_match_and_watch(tmp_path: Path):
-    ok_res = LaunchDotaResult(ok=True, message="Launched Dota 2", pid=99)
+def test_cli_launch_dota_steam_uri_mode_and_validation(tmp_path: Path, capsys):
+    ok_res = LaunchDotaResult(
+        ok=True,
+        message="Requested Dota 2 launch via Steam URI: steam://run/570//-novid%20-condebug/",
+    )
+    with patch(
+        "backend.service.DotaCoreService.launch_dota_via_steam", return_value=ok_res
+    ) as mock_steam, patch("backend.service.DotaCoreService.launch_dota") as mock_direct:
+        assert (
+            dotacore.main(
+                [
+                    "launch-dota",
+                    "--launch-mode",
+                    "steam_uri",
+                    "--dota-launch-options",
+                    "  -novid -condebug  ",
+                ]
+            )
+            == 0
+        )
+    mock_direct.assert_not_called()
+    assert mock_steam.call_args.kwargs["extra_args"] == ["-novid", "-condebug"]
+    assert "steam://run/570" in capsys.readouterr().out
 
-    with patch("dotacore.launch_ui", return_value=0) as mock_launch, patch(
-        "backend.service.DotaCoreService.launch_dota", return_value=ok_res
-    ) as mock_dota:
-        assert dotacore.main(["-m", "9032315904", "--launch-dota", "--dota-path", str(tmp_path)]) == 0
-    mock_launch.assert_called_once()
-    mock_dota.assert_called_once()
+    # --dota-path cannot be combined with --launch-mode steam_uri
+    with pytest.raises(SystemExit) as exc:
+        dotacore.main(["launch-dota", "--launch-mode", "steam_uri", "--dota-path", str(tmp_path)])
+    assert exc.value.code == 2
+    assert "--dota-path cannot be used with --launch-mode steam_uri" in capsys.readouterr().err
 
-    # If match command fails, do not launch Dota 2
-    with patch("dotacore.launch_ui", return_value=1), patch(
-        "backend.service.DotaCoreService.launch_dota"
-    ) as mock_dota_skip:
-        assert dotacore.main(["-m", "9032315904", "--launch-dota"]) == 1
-    mock_dota_skip.assert_not_called()
-
-    # With --watch, launch Dota first before starting runner
-    with patch("dotacore.MatchWatchRunner") as mock_runner_cls, patch(
-        "backend.service.DotaCoreService.launch_dota", return_value=ok_res
-    ) as mock_dota_watch:
-        mock_runner_cls.return_value.run.return_value = 0
-        assert dotacore.main(["--watch", "--auto-accept-match", "--launch-dota"]) == 0
-    mock_dota_watch.assert_called_once()
-    mock_runner_cls.return_value.run.assert_called_once()
+    # Old top-level flags are no longer accepted
+    with pytest.raises(SystemExit) as exc_old:
+        dotacore.main(["--launch-dota"])
+    assert exc_old.value.code == 2
+    capsys.readouterr()
 
 
 def test_parse_launch_options_trims_and_preserves_quotes():
@@ -180,32 +196,29 @@ def test_parse_launch_options_trims_and_preserves_quotes():
 
 
 def test_cli_dota_launch_options_hyphen_forms_and_validation(capsys):
-    # Requires --launch-dota
-    with pytest.raises(SystemExit) as exc:
-        dotacore.main(["--dota-launch-options", "-novid -condebug"])
-    assert exc.value.code == 2
-    assert "--dota-launch-options requires --launch-dota" in capsys.readouterr().err
-
     # Unmatched quote inside options string -> exit 2
     with pytest.raises(SystemExit) as exc:
-        dotacore.main(["--launch-dota", "--dota-launch-options", '-novid "unclosed'])
+        dotacore.main(["launch-dota", "--dota-launch-options", '-novid "unclosed'])
     assert exc.value.code == 2
     assert "Invalid --dota-launch-options" in capsys.readouterr().err
 
     # Space-separated quoted hyphenated value works (with leading/trailing whitespace trimmed)
     ok_res = LaunchDotaResult(ok=True, message="Launched", pid=1)
-    with patch("backend.service.DotaCoreService.launch_dota", return_value=ok_res) as mock_launch:
+    with patch("backend.service.DotaCoreService.launch_dota_via_steam", return_value=ok_res) as mock_launch:
         assert (
             dotacore.main(
-                ["--launch-dota", "--dota-launch-options", "  -novid -condebug +fps_max 120  "]
+                ["launch-dota", "--dota-launch-options", "  -novid -condebug +fps_max 120  "]
             )
             == 0
         )
     assert mock_launch.call_args.kwargs["extra_args"] == ["-novid", "-condebug", "+fps_max", "120"]
 
-    # Equals form also works
-    with patch("backend.service.DotaCoreService.launch_dota", return_value=ok_res) as mock_launch:
+    # Equals form also works (and direct mode passes extra_args too)
+    with patch("backend.service.DotaCoreService.launch_dota", return_value=ok_res) as mock_direct:
         assert (
-            dotacore.main(["--launch-dota", "--dota-launch-options=  -console -high  "]) == 0
+            dotacore.main(
+                ["launch-dota", "--launch-mode", "direct", "--dota-launch-options=  -console -high  "]
+            )
+            == 0
         )
-    assert mock_launch.call_args.kwargs["extra_args"] == ["-console", "-high"]
+    assert mock_direct.call_args.kwargs["extra_args"] == ["-console", "-high"]
