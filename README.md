@@ -56,6 +56,7 @@ Replay download options (used with `--download-replay`):
 - `-o / --output-dir <dir>`: save to a custom folder instead of Dota 2's `game/dota/replays/`.
 - `--dota-path <dir>`: top-level runtime override for the Dota 2 installation directory (no longer requires `--download-replay`).
 - `--launch-dota`: launch Dota 2 detached after checking installation, OS executable permissions, and Linux display availability (`DISPLAY` / `WAYLAND_DISPLAY`).
+- `--dota-launch-options "<opts>"`: pass raw launch options to Dota 2 (accepts quoted hyphenated flags with either space or `=`, trims leading/trailing whitespace; requires `--launch-dota`), e.g. `--dota-launch-options "-novid -condebug"`.
 - `--keep-archive`: keep the compressed archive alongside the `.dem` file.
 - `--no-decompress`: save the raw compressed archive without decompressing.
 - `--no-parse`: skip automatically requesting/waiting for an OpenDota parse job when replay coordinates are missing.

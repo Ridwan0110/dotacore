@@ -12,7 +12,7 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 
 | Group | Argument Count | Flags |
 | --- | --- | --- |
-| `options` | 5 | `-h`, `--ui`, `--provider`, `--dota-path`, `--launch-dota` |
+| `options` | 6 | `-h`, `--ui`, `--provider`, `--dota-path`, `--launch-dota`, `--dota-launch-options` |
 | `match lookup & replays` | 8 | `--match-id`, `--expanded-scoreboard`, `--download-replay`, `--output-dir`, `--keep-archive`, `--no-decompress`, `--no-parse`, `--force` |
 | `player profile history` | 3 | `--profile`, `--limit`, `--offset` |
 | `watch mode` | 5 | `--watch`, `--auto-accept-match`, `--restore-focus-on-match-accept`, `--dry-run-auto-accept`, `--dota-log-path` |
@@ -28,6 +28,7 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 | `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml) |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override at runtime |
 | `--launch-dota` | flag | `False` | Launch the Dota 2 client after verifying executable, OS compatibility, and display availability |
+| `--dota-launch-options` | `OPTS` | — | Raw Dota 2 launch options string passed to the game (quote it, e.g. "-novid -condebug"; outer whitespace is trimmed; requires --launch-dota) |
 
 ### match lookup & replays
 
@@ -369,6 +370,7 @@ python dotacore.py -m 9032315904 --download-replay -o ./my_replays --keep-archiv
 python dotacore.py -p 86745124 --limit 10 --offset 0
 python dotacore.py --watch --auto-accept-match
 python dotacore.py --launch-dota
+python dotacore.py --launch-dota --dota-launch-options "-novid -condebug"
 ```
 
 ## Exit Codes
