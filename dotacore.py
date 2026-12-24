@@ -19,6 +19,8 @@ from typing import List, Optional
 from backend.config import (
     ARCHIVE_INTERVAL_HOURS_DEFAULT,
     ARCHIVE_MATCH_LIMIT_DEFAULT,
+    FAILOVER_LAUNCH_MODES,
+    FAILOVER_READY_MODES,
     SUPPORTED_API_PROVIDERS,
 )
 from backend.game_finder import DotaGameFinder
@@ -27,6 +29,7 @@ from frontend import TerminalUI, launch_ui, list_uis
 from frontend.cli.archives import ArchivesCLI
 from frontend.cli.config_cli import ConfigCLI, known_config_choices
 from frontend.cli.credentials import CredentialsCLI, known_credential_choices
+from frontend.cli.failover import FailoverCLI
 from frontend.cli.watcher import MatchWatchRunner
 
 
@@ -761,6 +764,233 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print output as machine-readable JSON",
     )
 
+    failover_common_parent = argparse.ArgumentParser(add_help=False)
+    failover_common_parent.add_argument(
+        "--config-path",
+        metavar="PATH",
+        type=str,
+        default=argparse.SUPPRESS,
+        help="Override path to the user config file (default: ~/.dotacore/config.yaml)",
+    )
+    failover_common_parent.add_argument(
+        "--vault-path",
+        metavar="PATH",
+        type=str,
+        default=argparse.SUPPRESS,
+        help="Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json)",
+    )
+
+    failover_parser = subparsers.add_parser(
+        "failover",
+        parents=[failover_common_parent],
+        help="Automatic outage failover between primary PC and backup machine",
+        description=(
+            "Connect a primary gaming PC to an always-on backup Windows machine over "
+            "Tailscale/LAN so Dota 2 launches automatically after an unexpected shutdown."
+        ),
+        epilog=(
+            "Examples:\n"
+            "  python dotacore.py failover standby --bind 100.64.0.2 --port 8765 --timeout 15\n"
+            "  python dotacore.py failover standby --bind 100.64.0.2 --dry-run\n"
+            "  python dotacore.py failover send --target http://100.64.0.2:8765\n"
+            "  python dotacore.py failover send --target http://100.64.0.2:8765 --ready-mode dota\n"
+            "  python dotacore.py failover status --target http://100.64.0.2:8765\n"
+            "  python dotacore.py failover stand-down --target http://100.64.0.2:8765\n"
+            "  python dotacore.py failover reset --target http://100.64.0.2:8765"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    failover_subparsers = failover_parser.add_subparsers(
+        dest="failover_command",
+        title="failover commands",
+        metavar="ACTION",
+    )
+
+    fo_standby_parser = failover_subparsers.add_parser(
+        "standby",
+        aliases=["listen", "server"],
+        parents=[failover_common_parent],
+        help="Run the backup standby server that launches Dota 2 on missed heartbeats",
+        description="Start the authenticated HTTP dead-man switch listener on the backup machine.",
+    )
+    fo_standby_parser.add_argument(
+        "--bind",
+        dest="bind_host",
+        metavar="IP",
+        type=str,
+        default=None,
+        help="IP address to bind (overrides failover.bind_host; default: 127.0.0.1)",
+    )
+    fo_standby_parser.add_argument(
+        "--port",
+        metavar="PORT",
+        type=int,
+        default=None,
+        help="TCP port to listen on (overrides failover.port; default: 8765)",
+    )
+    fo_standby_parser.add_argument(
+        "--timeout",
+        dest="timeout_seconds",
+        metavar="SEC",
+        type=float,
+        default=None,
+        help="Seconds without heartbeat while ready before triggering launch (default: 15)",
+    )
+    fo_standby_parser.add_argument(
+        "--launch-mode",
+        choices=FAILOVER_LAUNCH_MODES,
+        default=None,
+        help="How to launch Dota 2 on trigger (overrides failover.launch_mode; default: steam_uri)",
+    )
+    fo_standby_parser.add_argument(
+        "--discord-webhook",
+        metavar="URL",
+        type=str,
+        default=None,
+        help="One-shot Discord webhook URL override (persistent value is stored via credentials set discord_webhook)",
+    )
+    fo_standby_parser.add_argument(
+        "--dota-path",
+        metavar="DIR",
+        type=str,
+        default=None,
+        help="Explicit Dota 2 installation directory override for --launch-mode direct",
+    )
+    fo_standby_parser.add_argument(
+        "--dota-launch-options",
+        metavar="OPTS",
+        type=str,
+        default=None,
+        help="Raw Dota 2 launch options string passed on failover launch (quote it, e.g. \"-novid -condebug\")",
+    )
+    fo_standby_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Log and notify on trigger without actually launching Dota 2",
+    )
+
+    fo_send_parser = failover_subparsers.add_parser(
+        "send",
+        aliases=["heartbeat"],
+        parents=[failover_common_parent],
+        help="Send HMAC-signed heartbeats from the primary PC while gaming",
+        description="Monitor local Dota 2 state and send heartbeats; sends stand-down on clean exit.",
+    )
+    fo_send_parser.add_argument(
+        "--target",
+        dest="target_url",
+        metavar="URL",
+        type=str,
+        default=None,
+        help="Backup standby server URL (overrides failover.target_url, e.g. http://100.x.y.z:8765)",
+    )
+    fo_send_parser.add_argument(
+        "--interval",
+        dest="interval_seconds",
+        metavar="SEC",
+        type=float,
+        default=None,
+        help="Seconds between heartbeats (overrides failover.interval_seconds; default: 2)",
+    )
+    fo_send_parser.add_argument(
+        "--ready-mode",
+        choices=FAILOVER_READY_MODES,
+        default=None,
+        help="Condition to mark backup ready (overrides failover.ready_mode; default: match)",
+    )
+    fo_send_parser.add_argument(
+        "--sender-id",
+        metavar="NAME",
+        type=str,
+        default=None,
+        help="Identifier reported to the backup server (default: hostname)",
+    )
+    fo_send_parser.add_argument(
+        "--dota-log-path",
+        metavar="PATH",
+        type=str,
+        default=None,
+        help="Custom path to Dota 2 game/dota/console.log for --ready-mode match",
+    )
+
+    fo_status_parser = failover_subparsers.add_parser(
+        "status",
+        parents=[failover_common_parent],
+        help="Query current state of the backup failover standby server",
+        description="Fetch the sanitized standby status snapshot via HMAC-authenticated GET /api/v1/status.",
+    )
+    fo_status_parser.add_argument(
+        "--target",
+        dest="target_url",
+        metavar="URL",
+        type=str,
+        default=None,
+        help="Backup standby server URL (overrides failover.target_url)",
+    )
+    fo_status_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print output as machine-readable JSON",
+    )
+
+    fo_stand_down_parser = failover_subparsers.add_parser(
+        "stand-down",
+        parents=[failover_common_parent],
+        help="Cancel an active ready countdown on the backup server",
+        description="Send an authenticated stand-down request so the backup returns to idle.",
+    )
+    fo_stand_down_parser.add_argument(
+        "--target",
+        dest="target_url",
+        metavar="URL",
+        type=str,
+        default=None,
+        help="Backup standby server URL (overrides failover.target_url)",
+    )
+    fo_stand_down_parser.add_argument(
+        "--reason",
+        metavar="TEXT",
+        type=str,
+        default="manual_cli",
+        help="Stand-down reason recorded by the backup server (default: manual_cli)",
+    )
+    fo_stand_down_parser.add_argument(
+        "--sender-id",
+        metavar="NAME",
+        type=str,
+        default=None,
+        help="Identifier reported to the backup server (default: hostname)",
+    )
+
+    fo_reset_parser = failover_subparsers.add_parser(
+        "reset",
+        parents=[failover_common_parent],
+        help="Clear a triggered latch on the backup server back to idle",
+        description="Send an authenticated reset request so the backup can become ready again.",
+    )
+    fo_reset_parser.add_argument(
+        "--target",
+        dest="target_url",
+        metavar="URL",
+        type=str,
+        default=None,
+        help="Backup standby server URL (overrides failover.target_url)",
+    )
+    fo_reset_parser.add_argument(
+        "--reason",
+        metavar="TEXT",
+        type=str,
+        default="manual_reset",
+        help="Reset reason recorded by the backup server (default: manual_reset)",
+    )
+    fo_reset_parser.add_argument(
+        "--sender-id",
+        metavar="NAME",
+        type=str,
+        default=None,
+        help="Identifier reported to the backup server (default: hostname)",
+    )
+
     return parser
 
 
@@ -1000,6 +1230,60 @@ def main(argv: Optional[List[str]] = None) -> int:
         if cfg_action in ("list", "ls"):
             return cfg_cli.list_command(as_json=args.json)
         parser.error(f"Unknown config command: {cfg_action}")
+
+    if getattr(args, "command", None) == "failover":
+        fo_action = getattr(args, "failover_command", None)
+        if fo_action is None:
+            fo_parser = _get_subparser(parser, "failover")
+            if fo_parser is not None:
+                fo_parser.print_help()
+            else:
+                parser.print_help()
+            return 0
+
+        cfg_path_val = getattr(args, "config_path", None)
+        vault_path_val = getattr(args, "vault_path", None)
+        dota_path_val = getattr(args, "dota_path", None)
+        ui = TerminalUI()
+        fo_cli = FailoverCLI(
+            ui=ui,
+            config_path=Path(cfg_path_val) if cfg_path_val else None,
+            vault_path=Path(vault_path_val) if vault_path_val else None,
+            dota_path=Path(dota_path_val) if dota_path_val else None,
+        )
+        if fo_action in ("standby", "listen", "server"):
+            return fo_cli.standby_command(
+                bind_host=args.bind_host,
+                port=args.port,
+                timeout_seconds=args.timeout_seconds,
+                launch_mode=args.launch_mode,
+                discord_webhook=args.discord_webhook,
+                dota_launch_options=args.dota_launch_options,
+                dry_run=args.dry_run,
+            )
+        if fo_action in ("send", "heartbeat"):
+            return fo_cli.send_command(
+                target_url=args.target_url,
+                interval_seconds=args.interval_seconds,
+                ready_mode=args.ready_mode,
+                sender_id=args.sender_id,
+                dota_log_path=Path(args.dota_log_path) if args.dota_log_path else None,
+            )
+        if fo_action == "status":
+            return fo_cli.status_command(target_url=args.target_url, as_json=args.json)
+        if fo_action == "stand-down":
+            return fo_cli.stand_down_command(
+                target_url=args.target_url,
+                reason=args.reason,
+                sender_id=args.sender_id,
+            )
+        if fo_action == "reset":
+            return fo_cli.reset_command(
+                target_url=args.target_url,
+                reason=args.reason,
+                sender_id=args.sender_id,
+            )
+        parser.error(f"Unknown failover command: {fo_action}")
 
     selected_provider: Optional[str] = getattr(args, "provider", None)
 
