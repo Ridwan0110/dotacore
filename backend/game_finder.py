@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -129,6 +130,25 @@ class DotaGameFinder:
     def get_console_log_path(dota_path: Path) -> Path:
         """Return the expected Dota 2 console.log path under game/dota/console.log."""
         return dota_path / "game" / "dota" / "console.log"
+
+    @staticmethod
+    def parse_launch_options(raw: str, *, platform_name: Optional[str] = None) -> list[str]:
+        """Strip leading/trailing whitespace and split raw Dota 2 launch options into argv tokens."""
+        cleaned = raw.strip()
+        if not cleaned:
+            return []
+        plat = sys.platform if platform_name is None else platform_name
+        tokens = shlex.split(cleaned, posix=(plat != "win32"))
+        if plat == "win32":
+            # shlex.split(..., posix=False) retains surrounding quotes on quoted tokens.
+            stripped: list[str] = []
+            for tok in tokens:
+                if len(tok) >= 2 and tok[0] == tok[-1] and tok[0] in ('"', "'"):
+                    stripped.append(tok[1:-1])
+                else:
+                    stripped.append(tok)
+            return stripped
+        return tokens
 
     @staticmethod
     def get_executable_candidates(

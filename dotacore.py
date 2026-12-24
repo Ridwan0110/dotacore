@@ -21,6 +21,7 @@ from backend.config import (
     ARCHIVE_MATCH_LIMIT_DEFAULT,
     SUPPORTED_API_PROVIDERS,
 )
+from backend.game_finder import DotaGameFinder
 from backend.service import DotaCoreService
 from frontend import TerminalUI, launch_ui, list_uis
 from frontend.cli.archives import ArchivesCLI
@@ -42,7 +43,8 @@ def build_parser() -> argparse.ArgumentParser:
             "  python dotacore.py -m 9032315904 --download-replay -o ./my_replays --keep-archive\n"
             "  python dotacore.py -p 86745124 --limit 10 --offset 0\n"
             "  python dotacore.py --watch --auto-accept-match\n"
-            "  python dotacore.py --launch-dota"
+            "  python dotacore.py --launch-dota\n"
+            "  python dotacore.py --launch-dota --dota-launch-options \"-novid -condebug\""
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -69,6 +71,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--launch-dota",
         action="store_true",
         help="Launch the Dota 2 client after verifying executable, OS compatibility, and display availability",
+    )
+    parser.add_argument(
+        "--dota-launch-options",
+        metavar="OPTS",
+        type=str,
+        default=None,
+        help="Raw Dota 2 launch options string passed to the game (quote it, e.g. \"-novid -condebug\"; outer whitespace is trimmed; requires --launch-dota)",
     )
 
     match_group = parser.add_argument_group("match lookup & replays")
@@ -814,6 +823,8 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
         parser.error("--dry-run-auto-accept requires --auto-accept-match.")
     if args.dota_log_path is not None and not args.watch:
         parser.error("--dota-log-path requires --watch.")
+    if args.dota_launch_options is not None and not args.launch_dota:
+        parser.error("--dota-launch-options requires --launch-dota.")
 
 
 def _validate_top_level_not_mixed_with_subcommand(
@@ -903,11 +914,37 @@ def _validate_non_negative_filter_values(
             parser.error(f"{flag} must be 0 or greater.")
 
 
+def _normalize_dota_launch_options_argv(argv: List[str]) -> List[str]:
+    """
+    Allow `--dota-launch-options "-novid -condebug"` in addition to
+    `--dota-launch-options="-novid -condebug"`.
+
+    Standard argparse treats any separate token starting with '-' as another flag,
+    so rewriting the pair to the `=` form preserves hyphenated Dota 2 options.
+    """
+    out: List[str] = []
+    i = 0
+    while i < len(argv):
+        token = argv[i]
+        if token == "--":
+            out.extend(argv[i:])
+            break
+        if token == "--dota-launch-options" and i + 1 < len(argv):
+            out.append(f"--dota-launch-options={argv[i + 1]}")
+            i += 2
+            continue
+        out.append(token)
+        i += 1
+    return out
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """Launch the DotaCore application in non-interactive CLI mode."""
     parser = build_parser()
-    args = parser.parse_args(argv)
-    _validate_top_level_not_mixed_with_subcommand(parser, args, argv)
+    raw_argv = list(os.sys.argv[1:]) if (argv is None and hasattr(os, "sys")) else (list(argv) if argv is not None else None)
+    normalized_argv = _normalize_dota_launch_options_argv(raw_argv) if raw_argv is not None else None
+    args = parser.parse_args(normalized_argv)
+    _validate_top_level_not_mixed_with_subcommand(parser, args, raw_argv)
 
     if getattr(args, "command", None) in ("credentials", "cred", "creds", "auth"):
         cred_action = getattr(args, "credentials_command", None)
@@ -1147,11 +1184,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     selected_dota_path = Path(args.dota_path) if args.dota_path else None
+    launch_extra_args: Optional[List[str]] = None
+    if args.dota_launch_options is not None:
+        try:
+            launch_extra_args = DotaGameFinder.parse_launch_options(args.dota_launch_options)
+        except ValueError as exc:
+            parser.error(f"Invalid --dota-launch-options value: {exc}")
 
     if args.launch_dota and not (args.match_id is not None or args.profile_id is not None or args.watch):
         ui = TerminalUI()
         service = DotaCoreService(provider_name=selected_provider, dota_path=selected_dota_path)
-        launch_res = service.launch_dota()
+        launch_res = service.launch_dota(extra_args=launch_extra_args)
         if launch_res.ok:
             ui.print_success(launch_res.message)
             return 0
@@ -1162,7 +1205,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         ui = TerminalUI()
         service = DotaCoreService(provider_name=selected_provider, dota_path=selected_dota_path)
         if args.launch_dota:
-            launch_res = service.launch_dota()
+            launch_res = service.launch_dota(extra_args=launch_extra_args)
             if launch_res.ok:
                 ui.print_success(launch_res.message)
             else:
@@ -1207,7 +1250,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.launch_dota and exit_code == 0:
         ui = TerminalUI()
         service = DotaCoreService(provider_name=selected_provider, dota_path=selected_dota_path)
-        launch_res = service.launch_dota()
+        launch_res = service.launch_dota(extra_args=launch_extra_args)
         if launch_res.ok:
             ui.print_success(launch_res.message)
             return 0
