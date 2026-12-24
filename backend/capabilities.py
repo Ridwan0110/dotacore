@@ -209,6 +209,14 @@ def probe_dota_installation(service: Any) -> Tuple[bool, Optional[str]]:
     return False, "No local Dota 2 installation was found on this machine."
 
 
+def probe_dota_launch(service: Any) -> Tuple[bool, Optional[str]]:
+    """Runtime probe checking executable availability, permissions, and Linux display."""
+    from .game_finder import DotaGameFinder
+
+    ok, reason, _exe = DotaGameFinder.check_launch_support(service.find_game_installation())
+    return ok, reason
+
+
 def probe_console_log(service: Any) -> Tuple[bool, Optional[str]]:
     """Runtime probe checking whether Dota 2's game/dota/console.log exists."""
     dota_path = service.find_game_installation()

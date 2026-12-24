@@ -1,11 +1,31 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
-from typing import Optional
+from typing import Any, Optional, Sequence, Tuple
+
+
+@dataclass(frozen=True)
+class LaunchDotaResult:
+    """Outcome of attempting to launch the Dota 2 executable."""
+
+    ok: bool
+    message: str
+    executable: Optional[Path] = None
+    pid: Optional[int] = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ok": self.ok,
+            "message": self.message,
+            "executable": str(self.executable) if self.executable else None,
+            "pid": self.pid,
+        }
 
 
 class DotaGameFinder:
@@ -109,6 +129,217 @@ class DotaGameFinder:
     def get_console_log_path(dota_path: Path) -> Path:
         """Return the expected Dota 2 console.log path under game/dota/console.log."""
         return dota_path / "game" / "dota" / "console.log"
+
+    @staticmethod
+    def get_executable_candidates(
+        dota_path: Path,
+        *,
+        platform_name: Optional[str] = None,
+    ) -> list[Path]:
+        """Return candidate Dota 2 executable paths for the target OS."""
+        plat = sys.platform if platform_name is None else platform_name
+        if plat == "win32":
+            return [dota_path / "game" / "bin" / "win64" / "dota2.exe"]
+        if plat == "darwin":
+            return [
+                dota_path / "game" / "bin" / "osx64" / "dota2.app" / "Contents" / "MacOS" / "dota2",
+                dota_path / "game" / "bin" / "osx64" / "dota2.app",
+                dota_path / "game" / "dota.sh",
+            ]
+        return [
+            dota_path / "game" / "bin" / "linuxsteamrt64" / "dota2",
+            dota_path / "game" / "dota.sh",
+        ]
+
+    @classmethod
+    def find_executable(
+        cls,
+        dota_path: Path,
+        *,
+        platform_name: Optional[str] = None,
+    ) -> Optional[Path]:
+        """Locate the first existing Dota 2 executable candidate under `dota_path`."""
+        for candidate in cls.get_executable_candidates(dota_path, platform_name=platform_name):
+            if candidate.exists():
+                return candidate
+        return None
+
+    @staticmethod
+    def has_display_environment(
+        *,
+        platform_name: Optional[str] = None,
+        environ: Optional[dict[str, str]] = None,
+    ) -> Tuple[bool, Optional[str]]:
+        """Check display availability on Linux (prevents failing blindly in headless/Docker envs)."""
+        plat = sys.platform if platform_name is None else platform_name
+        if not plat.startswith("linux"):
+            return True, None
+        env = os.environ if environ is None else environ
+        display = (env.get("DISPLAY") or "").strip()
+        wayland = (env.get("WAYLAND_DISPLAY") or "").strip()
+        if display or wayland:
+            return True, None
+        return (
+            False,
+            "No display server detected (DISPLAY and WAYLAND_DISPLAY are unset). "
+            "Cannot launch Dota 2 in a headless or Docker environment.",
+        )
+
+    @classmethod
+    def check_launch_support(
+        cls,
+        dota_path: Optional[Path] = None,
+        *,
+        platform_name: Optional[str] = None,
+        environ: Optional[dict[str, str]] = None,
+    ) -> Tuple[bool, Optional[str], Optional[Path]]:
+        """
+        Validate all safeguards required to launch Dota 2 safely on the current OS:
+        1. Installation directory exists
+        2. Platform executable file exists
+        3. Executable matches current OS and has execute/read permission
+        4. On Linux, DISPLAY or WAYLAND_DISPLAY is configured
+        """
+        plat = sys.platform if platform_name is None else platform_name
+
+        # Check display early on Linux so headless/Docker failures report clearly.
+        display_ok, display_reason = cls.has_display_environment(
+            platform_name=plat,
+            environ=environ,
+        )
+        if not display_ok:
+            return False, display_reason, None
+
+        resolved_install = (
+            Path(dota_path).expanduser().resolve()
+            if dota_path is not None
+            else cls.find_installation()
+        )
+        if resolved_install is None:
+            return (
+                False,
+                "Dota 2 installation could not be found. Pass --dota-path <DIR> to specify it.",
+                None,
+            )
+        if not resolved_install.is_dir():
+            return (
+                False,
+                f"Dota 2 directory does not exist: {resolved_install}",
+                None,
+            )
+
+        exe_path = cls.find_executable(resolved_install, platform_name=plat)
+        if exe_path is None:
+            expected = ", ".join(
+                str(c) for c in cls.get_executable_candidates(resolved_install, platform_name=plat)
+            )
+            return (
+                False,
+                f"Dota 2 executable not found under '{resolved_install}'. Expected one of: {expected}",
+                None,
+            )
+
+        is_mac_bundle = plat == "darwin" and exe_path.is_dir() and exe_path.suffix == ".app"
+        if not is_mac_bundle and not exe_path.is_file():
+            return (
+                False,
+                f"Dota 2 executable path is not a file: {exe_path}",
+                exe_path,
+            )
+
+        suffix = exe_path.suffix.lower()
+        if plat == "win32":
+            if suffix not in (".exe", ".bat", ".cmd", ".com"):
+                return (
+                    False,
+                    f"Dota 2 path '{exe_path}' is not a Windows executable.",
+                    exe_path,
+                )
+            if not os.access(exe_path, os.R_OK):
+                return (
+                    False,
+                    f"Dota 2 executable is not readable/accessible: {exe_path}",
+                    exe_path,
+                )
+        elif not is_mac_bundle:
+            if suffix == ".exe":
+                return (
+                    False,
+                    f"Cannot execute Windows binary '{exe_path.name}' on platform '{plat}'.",
+                    exe_path,
+                )
+            if not os.access(exe_path, os.X_OK):
+                return (
+                    False,
+                    f"Dota 2 executable is not marked executable on this OS: {exe_path} "
+                    f"(try: chmod +x \"{exe_path}\").",
+                    exe_path,
+                )
+
+        return True, None, exe_path
+
+    @classmethod
+    def launch_dota(
+        cls,
+        dota_path: Optional[Path] = None,
+        *,
+        extra_args: Optional[Sequence[str]] = None,
+        platform_name: Optional[str] = None,
+        environ: Optional[dict[str, str]] = None,
+    ) -> LaunchDotaResult:
+        """Validate safeguards and launch Dota 2 as a detached background process."""
+        plat = sys.platform if platform_name is None else platform_name
+        ok, reason, exe_path = cls.check_launch_support(
+            dota_path=dota_path,
+            platform_name=plat,
+            environ=environ,
+        )
+        if not ok or exe_path is None:
+            return LaunchDotaResult(
+                ok=False,
+                message=reason or "Unable to launch Dota 2.",
+                executable=exe_path,
+            )
+
+        args = [str(a) for a in (extra_args or ())]
+        is_mac_bundle = plat == "darwin" and exe_path.is_dir() and exe_path.suffix == ".app"
+        if is_mac_bundle:
+            cmd = ["open", "-a", str(exe_path)]
+            if args:
+                cmd.append("--args")
+                cmd.extend(args)
+        else:
+            cmd = [str(exe_path), *args]
+
+        popen_kwargs: dict[str, Any] = {
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "cwd": str(exe_path.parent if exe_path.is_file() else exe_path),
+            "close_fds": True,
+        }
+        if plat == "win32":
+            detached = getattr(subprocess, "DETACHED_PROCESS", 0)
+            new_group = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            popen_kwargs["creationflags"] = detached | new_group
+        else:
+            popen_kwargs["start_new_session"] = True
+
+        try:
+            proc = subprocess.Popen(cmd, **popen_kwargs)
+        except OSError as exc:
+            return LaunchDotaResult(
+                ok=False,
+                message=f"Failed to launch Dota 2 ({exe_path}): {exc}",
+                executable=exe_path,
+            )
+
+        return LaunchDotaResult(
+            ok=True,
+            message=f"Launched Dota 2: {exe_path} (pid={proc.pid})",
+            executable=exe_path,
+            pid=proc.pid,
+        )
 
     @staticmethod
     def read_steam_inf(dota_path: Path) -> dict[str, str]:

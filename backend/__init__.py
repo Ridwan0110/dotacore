@@ -45,6 +45,7 @@ from .capabilities import (
     probe_console_log,
     probe_credential_storage,
     probe_dota_installation,
+    probe_dota_launch,
     probe_zstd_support,
     resolve_capabilities,
     verify_ui_hooks,
@@ -90,7 +91,7 @@ from .exceptions import (
     ReplayNotAvailableError,
     WindowControlError,
 )
-from .game_finder import DotaGameFinder
+from .game_finder import DotaGameFinder, LaunchDotaResult
 from .interfaces import BaseUI
 from .log_watcher import DotaLogParser, DotaLogWatcher, DotaMatchEvent, DotaMatchEventType
 from .models import MatchDetails, PlayerMatchSummary, PlayerScore, ReplaySource
@@ -165,6 +166,7 @@ __all__ = [
     "KNOWN_CONFIG_KEYS",
     "KNOWN_CREDENTIALS",
     "KeyringBackend",
+    "LaunchDotaResult",
     "MatchArchiveTask",
     "MatchAutoAcceptTask",
     "MatchDetails",
@@ -214,6 +216,7 @@ __all__ = [
     "probe_console_log",
     "probe_credential_storage",
     "probe_dota_installation",
+    "probe_dota_launch",
     "probe_zstd_support",
     "repair_archive_store",
     "resolve_capabilities",

@@ -24,6 +24,7 @@ from .capabilities import (
     probe_console_log,
     probe_credential_storage,
     probe_dota_installation,
+    probe_dota_launch,
     probe_zstd_support,
     resolve_capabilities,
 )
@@ -36,7 +37,7 @@ from .config import (
 from .downloader import Downloader
 from .downloads_store import DownloadRecord, DownloadsStore
 from .exceptions import ConsoleLogNotFoundError
-from .game_finder import DotaGameFinder
+from .game_finder import DotaGameFinder, LaunchDotaResult
 from .log_watcher import DotaLogWatcher
 from .models import MatchDetails, PlayerMatchSummary, ReplaySource
 from .settings import AppConfigManager, ConfigEntry
@@ -59,9 +60,13 @@ class DotaCoreService:
         config: Optional[AppConfigManager] = None,
         provider: Optional[DotaAPIProvider] = None,
         provider_name: Optional[str] = None,
+        dota_path: Optional[Path] = None,
     ):
         self.config = config or AppConfigManager()
         self.credentials = credentials or CredentialManager()
+        self.dota_path: Optional[Path] = (
+            Path(dota_path).expanduser().resolve() if dota_path is not None else None
+        )
         if provider is not None:
             self.api: DotaAPIProvider = provider
             self.provider_name = provider.provider_id
@@ -220,7 +225,9 @@ class DotaCoreService:
         runtime_note="Searches local Steam library folders on Windows, Linux, and macOS.",
     )
     def find_game_installation(self) -> Optional[Path]:
-        """Discover local Dota 2 installation path."""
+        """Discover local Dota 2 installation path (or return explicit runtime override)."""
+        if self.dota_path is not None:
+            return self.dota_path
         return DotaGameFinder.find_installation()
 
     @capability("game.find")
@@ -264,7 +271,35 @@ class DotaCoreService:
     )
     def copy_replay_to_game(self, replay_file: Path, dota_path: Optional[Path] = None) -> Path:
         """Copy replay file to Dota 2's replays directory."""
-        return DotaGameFinder.copy_replay(replay_file, dota_path)
+        resolved_dota = dota_path if dota_path is not None else self.dota_path
+        return DotaGameFinder.copy_replay(replay_file, resolved_dota)
+
+    @capability(
+        "game.launch",
+        name="Launch Dota 2",
+        domain="game",
+        description="Safely validate installation, OS executable permissions, and Linux display before launching Dota 2 detached.",
+        runtime_note="Checks executable existence/permissions for the current OS and DISPLAY/WAYLAND_DISPLAY on Linux.",
+        probe=probe_dota_launch,
+    )
+    def check_dota_launch_support(
+        self,
+        dota_path: Optional[Path] = None,
+    ) -> tuple[bool, Optional[str], Optional[Path]]:
+        """Check whether Dota 2 can be safely launched on this machine."""
+        resolved_dota = dota_path if dota_path is not None else self.dota_path
+        return DotaGameFinder.check_launch_support(resolved_dota)
+
+    @capability("game.launch")
+    def launch_dota(
+        self,
+        dota_path: Optional[Path] = None,
+        *,
+        extra_args: Optional[list[str]] = None,
+    ) -> LaunchDotaResult:
+        """Validate safeguards and launch Dota 2 as a detached process."""
+        resolved_dota = dota_path if dota_path is not None else self.dota_path
+        return DotaGameFinder.launch_dota(resolved_dota, extra_args=extra_args)
 
     @capability(
         "watcher.engine",
