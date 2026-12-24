@@ -165,3 +165,47 @@ def test_cli_launch_dota_with_match_and_watch(tmp_path: Path):
         assert dotacore.main(["--watch", "--auto-accept-match", "--launch-dota"]) == 0
     mock_dota_watch.assert_called_once()
     mock_runner_cls.return_value.run.assert_called_once()
+
+
+def test_parse_launch_options_trims_and_preserves_quotes():
+    assert DotaGameFinder.parse_launch_options("   ", platform_name="win32") == []
+    assert DotaGameFinder.parse_launch_options(
+        '  -novid -condebug +exec "my cfg.cfg"  ',
+        platform_name="win32",
+    ) == ["-novid", "-condebug", "+exec", "my cfg.cfg"]
+    assert DotaGameFinder.parse_launch_options(
+        "  -novid -condebug +fps_max 120  ",
+        platform_name="linux",
+    ) == ["-novid", "-condebug", "+fps_max", "120"]
+
+
+def test_cli_dota_launch_options_hyphen_forms_and_validation(capsys):
+    # Requires --launch-dota
+    with pytest.raises(SystemExit) as exc:
+        dotacore.main(["--dota-launch-options", "-novid -condebug"])
+    assert exc.value.code == 2
+    assert "--dota-launch-options requires --launch-dota" in capsys.readouterr().err
+
+    # Unmatched quote inside options string -> exit 2
+    with pytest.raises(SystemExit) as exc:
+        dotacore.main(["--launch-dota", "--dota-launch-options", '-novid "unclosed'])
+    assert exc.value.code == 2
+    assert "Invalid --dota-launch-options" in capsys.readouterr().err
+
+    # Space-separated quoted hyphenated value works (with leading/trailing whitespace trimmed)
+    ok_res = LaunchDotaResult(ok=True, message="Launched", pid=1)
+    with patch("backend.service.DotaCoreService.launch_dota", return_value=ok_res) as mock_launch:
+        assert (
+            dotacore.main(
+                ["--launch-dota", "--dota-launch-options", "  -novid -condebug +fps_max 120  "]
+            )
+            == 0
+        )
+    assert mock_launch.call_args.kwargs["extra_args"] == ["-novid", "-condebug", "+fps_max", "120"]
+
+    # Equals form also works
+    with patch("backend.service.DotaCoreService.launch_dota", return_value=ok_res) as mock_launch:
+        assert (
+            dotacore.main(["--launch-dota", "--dota-launch-options=  -console -high  "]) == 0
+        )
+    assert mock_launch.call_args.kwargs["extra_args"] == ["-console", "-high"]
