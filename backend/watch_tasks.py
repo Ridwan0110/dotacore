@@ -20,11 +20,25 @@ from .config import (
     AUTO_ACCEPT_MAX_RETRIES,
     AUTO_ACCEPT_RETRY_INTERVAL_SECONDS,
     DEFAULT_REPLAY_DIR,
+    FAILOVER_DEFAULT_READY_MODE,
+    FAILOVER_HEARTBEAT_INTERVAL_SECONDS,
     VALVE_EXPIRY_THRESHOLD_DAYS,
     WATCH_POLL_INTERVAL_SECONDS,
 )
 from .downloads_store import DownloadRecord, DownloadsStore, utc_now_iso
-from .exceptions import DotaCoreError, ParseTimeoutError
+from .exceptions import (
+    ConsoleLogNotFoundError,
+    DotaCoreError,
+    FailoverAuthError,
+    FailoverTransportError,
+    ParseTimeoutError,
+)
+from .failover import (
+    FailoverClient,
+    FailoverHeartbeat,
+    FailoverServerBackend,
+    FailoverStandbyStateMachine,
+)
 from .log_watcher import DotaLogWatcher, DotaMatchEvent, DotaMatchEventType
 from .watch_engine import WatchTask
 from .window_control import FocusPressResult
@@ -515,3 +529,236 @@ class MatchArchiveTask(WatchTask):
             on_success=self._on_success,
             on_warning=self._on_warning,
         )
+
+
+class FailoverHeartbeatTask(WatchTask):
+    """
+    Periodically monitors primary Dota 2 state and sends HMAC-signed heartbeats
+    to the backup failover standby server.
+
+    - Graceful stop() sends POST /api/v1/stand-down so normal exits never trigger backup.
+    - Hard power loss terminates the process without stand-down -> backup launches Dota 2.
+    """
+
+    name = "failover_heartbeat"
+
+    def __init__(
+        self,
+        client: FailoverClient,
+        *,
+        sender_id: str,
+        ready_mode: str = FAILOVER_DEFAULT_READY_MODE,
+        interval_seconds: float = FAILOVER_HEARTBEAT_INTERVAL_SECONDS,
+        is_running_fn: Callable[[], bool],
+        log_path_resolver: Optional[Callable[[], Optional[Path]]] = None,
+        watcher_factory: Optional[Callable[[Path], DotaLogWatcher]] = None,
+        on_info: Optional[MessageCallback] = None,
+        on_success: Optional[MessageCallback] = None,
+        on_warning: Optional[MessageCallback] = None,
+    ):
+        if interval_seconds <= 0:
+            raise ValueError("interval_seconds must be greater than 0.")
+        self.client = client
+        self.sender_id = sender_id
+        self.ready_mode = ready_mode
+        self.interval_seconds = float(interval_seconds)
+        self._is_running_fn = is_running_fn
+        self._log_path_resolver = log_path_resolver
+        self._watcher_factory = watcher_factory or (lambda p: DotaLogWatcher(p, start_at_end=True))
+        self._on_info = on_info
+        self._on_success = on_success
+        self._on_warning = on_warning
+
+        self._watcher: Optional[DotaLogWatcher] = None
+        self._log_missing_warned: bool = False
+        self._in_match: bool = False
+        self._lobby_id: Optional[str] = None
+        self._was_ready: bool = False
+        self._had_dota_running: bool = False
+        self._link_degraded: bool = False
+        self._stand_down_reason_on_stop: str = "user_exit"
+
+    def _emit_info(self, message: str) -> None:
+        if self._on_info is not None:
+            self._on_info(message)
+
+    def _emit_success(self, message: str) -> None:
+        if self._on_success is not None:
+            self._on_success(message)
+
+    def _emit_warning(self, message: str) -> None:
+        if self._on_warning is not None:
+            self._on_warning(message)
+
+    def set_stop_reason(self, reason: str) -> None:
+        """Override the stand-down reason emitted during graceful stop()."""
+        self._stand_down_reason_on_stop = reason
+
+    def start(self) -> None:
+        if self.ready_mode == "match":
+            self._try_open_log_watcher()
+
+    def stop(self) -> None:
+        if self._watcher is not None:
+            self._watcher.close()
+            self._watcher = None
+        try:
+            self.client.send_stand_down(
+                sender_id=self.sender_id,
+                reason=self._stand_down_reason_on_stop,
+            )
+            self._emit_info(f"Sent failover stand-down (reason={self._stand_down_reason_on_stop}).")
+        except (FailoverTransportError, FailoverAuthError) as exc:
+            self._emit_warning(f"Failed sending stand-down on exit: {exc}")
+        finally:
+            self.client.close()
+
+    def _try_open_log_watcher(self) -> None:
+        if self._watcher is not None or self._log_path_resolver is None:
+            return
+        try:
+            log_path = self._log_path_resolver()
+        except ConsoleLogNotFoundError as exc:
+            if not self._log_missing_warned:
+                self._log_missing_warned = True
+                self._emit_warning(str(exc))
+            return
+        if log_path is None:
+            if not self._log_missing_warned:
+                self._log_missing_warned = True
+                self._emit_warning(
+                    "Dota 2 console.log path could not be resolved. "
+                    "Add '-condebug' to Dota 2 launch options, pass --dota-log-path, "
+                    "or use --ready-mode dota."
+                )
+            return
+
+        watcher = self._watcher_factory(log_path)
+        try:
+            watcher.open()
+        except ConsoleLogNotFoundError:
+            if not self._log_missing_warned:
+                self._log_missing_warned = True
+                self._emit_warning(
+                    f"Console log not found at {log_path}. Waiting for Dota 2 to create it "
+                    "(make sure '-condebug' is in Steam Launch Options, or use --ready-mode dota)."
+                )
+            return
+        self._watcher = watcher
+        self._log_missing_warned = False
+        self._emit_info(f"Tailing Dota 2 console log for match detection: {log_path}")
+
+    def _poll_match_events(self, dota_running: bool) -> None:
+        if not dota_running:
+            if self._in_match or self._lobby_id is not None:
+                self._in_match = False
+                self._lobby_id = None
+            return
+
+        if self._watcher is None:
+            self._try_open_log_watcher()
+        if self._watcher is None:
+            return
+
+        for event in self._watcher.poll_once():
+            if event.type in (
+                DotaMatchEventType.MATCH_FOUND,
+                DotaMatchEventType.LOBBY_LAUNCHED,
+                DotaMatchEventType.READY_UP_PROGRESS,
+                DotaMatchEventType.READY_UP_SENT,
+            ):
+                if not self._in_match:
+                    self._in_match = True
+                    self._lobby_id = event.lobby_id or self._lobby_id
+                    self._emit_info(
+                        f"Active match/lobby detected ({self._lobby_id or 'unknown'}); "
+                        "marking backup READY."
+                    )
+                elif event.lobby_id:
+                    self._lobby_id = event.lobby_id
+            elif event.type is DotaMatchEventType.LOBBY_LEFT:
+                if self._in_match:
+                    self._emit_info(
+                        f"Left lobby {event.lobby_id or self._lobby_id or 'unknown'}; "
+                        "standing backup down."
+                    )
+                self._in_match = False
+                self._lobby_id = None
+
+    def _compute_ready(self, dota_running: bool) -> bool:
+        if self.ready_mode == "always":
+            return True
+        if self.ready_mode == "dota":
+            return dota_running
+        return dota_running and self._in_match
+
+    def tick(self) -> None:
+        dota_running = bool(self._is_running_fn())
+        if self.ready_mode == "match":
+            self._poll_match_events(dota_running)
+        elif not dota_running:
+            self._in_match = False
+            self._lobby_id = None
+
+        ready = self._compute_ready(dota_running)
+        hb = FailoverHeartbeat(
+            sender_id=self.sender_id,
+            ready=ready,
+            ready_mode=self.ready_mode,
+            dota_running=dota_running,
+            in_match=self._in_match,
+            lobby_id=self._lobby_id,
+        )
+
+        try:
+            if self._was_ready and not ready:
+                reason = "dota_closed" if (self._had_dota_running and not dota_running) else "match_ended"
+                self.client.send_stand_down(sender_id=self.sender_id, reason=reason)
+                self._emit_info(f"Backup stood down (reason={reason}).")
+            else:
+                self.client.send_heartbeat(hb)
+                if ready and not self._was_ready:
+                    self._emit_success(f"Backup marked READY [mode={self.ready_mode}].")
+
+            if self._link_degraded:
+                self._link_degraded = False
+                self._emit_success("Reconnected to failover standby server.")
+
+            self._was_ready = ready
+            self._had_dota_running = dota_running
+        except FailoverAuthError as exc:
+            self._emit_warning(f"Failover authentication error: {exc}")
+            raise
+        except FailoverTransportError as exc:
+            if not self._link_degraded:
+                self._link_degraded = True
+                self._emit_warning(f"Failover heartbeat failed: {exc}")
+
+
+class FailoverStandbyTask(WatchTask):
+    """
+    Hosts a FailoverServerBackend and periodically evaluates the dead-man timer
+    inside DotaCore's WatchEngine.
+    """
+
+    name = "failover_standby"
+
+    def __init__(
+        self,
+        server: FailoverServerBackend,
+        state_machine: FailoverStandbyStateMachine,
+        *,
+        poll_interval: float = WATCH_POLL_INTERVAL_SECONDS,
+    ):
+        self.server = server
+        self.state_machine = state_machine
+        self.interval_seconds = max(0.05, float(poll_interval))
+
+    def start(self) -> None:
+        self.server.start()
+
+    def tick(self) -> None:
+        self.state_machine.evaluate()
+
+    def stop(self) -> None:
+        self.server.stop()

@@ -32,11 +32,27 @@ from .credentials import CredentialManager, CredentialStatus
 from .config import (
     ARCHIVE_MATCH_LIMIT_DEFAULT,
     DEFAULT_REPLAY_DIR,
+    FAILOVER_DEFAULT_HOST,
+    FAILOVER_DEFAULT_LAUNCH_MODE,
+    FAILOVER_DEFAULT_PORT,
+    FAILOVER_REQUEST_TIMEOUT_SECONDS,
+    FAILOVER_SERVER_SOCKET_TIMEOUT_SECONDS,
+    FAILOVER_TIMEOUT_SECONDS,
     WATCH_IDLE_SLEEP_CAP_SECONDS,
 )
 from .downloader import Downloader
 from .downloads_store import DownloadRecord, DownloadsStore
 from .exceptions import ConsoleLogNotFoundError
+from .failover import (
+    FailoverClient,
+    FailoverNotifyResult,
+    FailoverRequestDispatcher,
+    FailoverServerBackend,
+    FailoverStandbyStateMachine,
+    FailoverTriggerEvent,
+    StdlibFailoverHTTPServer,
+    send_discord_webhook,
+)
 from .game_finder import DotaGameFinder, LaunchDotaResult
 from .log_watcher import DotaLogWatcher
 from .models import MatchDetails, PlayerMatchSummary, ReplaySource
@@ -300,6 +316,119 @@ class DotaCoreService:
         """Validate safeguards and launch Dota 2 as a detached process."""
         resolved_dota = dota_path if dota_path is not None else self.dota_path
         return DotaGameFinder.launch_dota(resolved_dota, extra_args=extra_args)
+
+    @capability("game.launch")
+    def launch_dota_via_steam(
+        self,
+        *,
+        extra_args: Optional[list[str]] = None,
+    ) -> LaunchDotaResult:
+        """Launch Dota 2 through Steam using a steam:// URI."""
+        return DotaGameFinder.launch_dota_via_steam(extra_args=extra_args)
+
+    @capability(
+        "failover.sender",
+        name="Failover Heartbeat Sender",
+        domain="failover",
+        description="Monitor local Dota 2 state and send HMAC-SHA256 signed heartbeats and stand-down signals to a backup standby machine.",
+        runtime_note="Requires a shared failover_token (DOTACORE_FAILOVER_TOKEN or credentials store). 'match' mode requires -condebug.",
+    )
+    def create_failover_client(
+        self,
+        target_url: str,
+        token: str,
+        *,
+        timeout: float = FAILOVER_REQUEST_TIMEOUT_SECONDS,
+    ) -> FailoverClient:
+        """Create an HMAC-authenticated HTTP client for the backup failover standby server."""
+        return FailoverClient(target_url=target_url, token=token, timeout=timeout)
+
+    @capability("failover.sender")
+    def is_dota_running(self) -> bool:
+        """Return True if a Dota 2 client process is currently running locally."""
+        return DotaGameFinder.is_dota_running()
+
+    @capability(
+        "failover.standby",
+        name="Failover Standby Server",
+        domain="failover",
+        description="Run an authenticated HTTP dead-man switch server (swappable backend) that launches Dota 2 and sends optional Discord alerts on primary outage.",
+        runtime_note="Uses hardened stdlib ThreadingHTTPServer by default behind FailoverServerBackend for easy future replacement.",
+    )
+    def create_failover_state_machine(
+        self,
+        *,
+        timeout_seconds: float = FAILOVER_TIMEOUT_SECONDS,
+        launch_mode: str = FAILOVER_DEFAULT_LAUNCH_MODE,
+        bind_label: str = f"{FAILOVER_DEFAULT_HOST}:{FAILOVER_DEFAULT_PORT}",
+        dry_run: bool = False,
+        is_running_fn: Optional[Callable[[], bool]] = None,
+        launch_fn: Optional[Callable[[], LaunchDotaResult]] = None,
+        notify_fn: Optional[Callable[[FailoverTriggerEvent], None]] = None,
+        discord_webhook_configured: bool = False,
+        on_info: Optional[Callable[[str], None]] = None,
+        on_warning: Optional[Callable[[str], None]] = None,
+        on_triggered: Optional[Callable[[FailoverTriggerEvent], None]] = None,
+        on_recovered: Optional[Callable[[str], None]] = None,
+    ) -> FailoverStandbyStateMachine:
+        """Create the thread-safe dead-man switch state machine for the backup host."""
+        return FailoverStandbyStateMachine(
+            timeout_seconds=timeout_seconds,
+            launch_mode=launch_mode,
+            bind_label=bind_label,
+            dry_run=dry_run,
+            is_running_fn=is_running_fn or self.is_dota_running,
+            launch_fn=launch_fn,
+            notify_fn=notify_fn,
+            discord_webhook_configured=discord_webhook_configured,
+            on_info=on_info,
+            on_warning=on_warning,
+            on_triggered=on_triggered,
+            on_recovered=on_recovered,
+        )
+
+    @capability("failover.standby")
+    def create_failover_server(
+        self,
+        *,
+        token: str,
+        state_machine: FailoverStandbyStateMachine,
+        host: str = FAILOVER_DEFAULT_HOST,
+        port: int = FAILOVER_DEFAULT_PORT,
+        socket_timeout: float = FAILOVER_SERVER_SOCKET_TIMEOUT_SECONDS,
+    ) -> FailoverServerBackend:
+        """Create the default swappable FailoverServerBackend bound to `host:port`."""
+        dispatcher = FailoverRequestDispatcher(
+            token=token,
+            state_machine=state_machine,
+        )
+        return StdlibFailoverHTTPServer(
+            dispatcher,
+            host=host,
+            port=port,
+            socket_timeout=socket_timeout,
+        )
+
+    @capability("failover.standby")
+    def send_discord_notification(
+        self,
+        webhook_url: str,
+        *,
+        title: str,
+        description: str,
+        color: int = 0xE74C3C,
+        fields: Optional[list[dict[str, Any]]] = None,
+        timeout: float = FAILOVER_REQUEST_TIMEOUT_SECONDS,
+    ) -> FailoverNotifyResult:
+        """Send a best-effort Discord webhook embed notification."""
+        return send_discord_webhook(
+            webhook_url,
+            title=title,
+            description=description,
+            color=color,
+            fields=fields,
+            timeout=timeout,
+        )
 
     @capability(
         "watcher.engine",
