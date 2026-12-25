@@ -301,7 +301,7 @@ Display the effective value and active source (env, config, or default).
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
-| `key` | choice (`api.provider`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.target_url, failover.timeout_seconds) |
+| `key` | choice (`api.provider`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.steam_id`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.steam_id, failover.target_url, failover.timeout_seconds) |
 
 **options**
 
@@ -319,7 +319,7 @@ Save a setting in ~/.dotacore/config.yaml (or --config-path).
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
-| `key` | choice (`api.provider`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.target_url, failover.timeout_seconds) |
+| `key` | choice (`api.provider`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.steam_id`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.steam_id, failover.target_url, failover.timeout_seconds) |
 | `value` | `VALUE` | — | Value to assign to the configuration key |
 
 **options**
@@ -337,7 +337,7 @@ Delete a key from ~/.dotacore/config.yaml without changing env vars.
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
-| `key` | choice (`api.provider`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.target_url, failover.timeout_seconds) |
+| `key` | choice (`api.provider`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.steam_id`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.steam_id, failover.target_url, failover.timeout_seconds) |
 
 **options**
 
@@ -399,6 +399,7 @@ Start the authenticated HTTP dead-man switch listener on the backup machine.
 | `--port` | `PORT` | — | TCP port to listen on (overrides failover.port; default: 8765) |
 | `--timeout` | `SEC` | — | Seconds without heartbeat while ready before triggering launch (default: 15) |
 | `--launch-mode` | choice (`steam_uri`, `direct`) | — | How to launch Dota 2 on trigger (overrides failover.launch_mode; default: steam_uri) |
+| `--steam-id` | `ID` | — | Expected Steam ID (32-bit account ID or 64-bit SteamID64; overrides failover.steam_id) |
 | `--discord-webhook` | `URL` | — | One-shot Discord webhook URL override (persistent value is stored via credentials set discord_webhook) |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override for --launch-mode direct |
 | `--dota-launch-options` | `OPTS` | — | Raw Dota 2 launch options string passed on failover launch (quote it, e.g. "-novid -condebug") |
@@ -501,6 +502,7 @@ Launch Dota 2 safely after checking display availability (Linux/Docker), executa
 | `--launch-mode` | choice (`steam_uri`, `direct`) | `steam_uri` | How to launch Dota 2: Steam URI or direct executable (default: steam_uri) |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override (for --launch-mode direct) |
 | `--dota-launch-options` | `OPTS` | — | Raw Dota 2 launch options string passed to the game (quote it, e.g. "-novid -condebug"; outer whitespace is trimmed) |
+| `--steam-id` | `ID` | — | Expected Steam ID (32-bit account ID or 64-bit SteamID64) to verify or switch to before launching |
 
 **Examples**
 
@@ -509,6 +511,7 @@ python dotacore.py dota launch
 python dotacore.py dota launch --launch-mode direct
 python dotacore.py dota launch --launch-mode direct --dota-path "D:/SteamLibrary/steamapps/common/dota 2 beta"
 python dotacore.py dota launch --dota-launch-options "-novid -condebug"
+python dotacore.py dota launch --steam-id 86745124
 ```
 
 #### `dotacore.py dota status`

@@ -21,7 +21,7 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `game.compatibility` | `game` | `stable` | `read_steam_inf`, `check_game_compatibility` | Yes |
 | `game.copy_replay` | `game` | `stable` | `copy_replay_to_game` | Yes |
 | `game.launch` | `game` | `stable` | `check_dota_launch_support`, `launch_dota`, `launch_dota_via_steam` | Yes |
-| `game.status` | `game` | `stable` | `get_dota_status`, `get_steam_profile` | No |
+| `game.status` | `game` | `stable` | `get_dota_status`, `get_steam_profile`, `is_steam_running`, `ensure_steam_account`, `start_steam` | No |
 | `failover.sender` | `failover` | `stable` | `create_failover_client`, `is_dota_running` | No |
 | `failover.standby` | `failover` | `stable` | `create_failover_state_machine`, `create_failover_server`, `send_discord_notification` | No |
 | `watcher.engine` | `watcher` | `stable` | `create_watch_engine` | No |
@@ -198,6 +198,9 @@ Report local Dota 2 running state, install path, on-disk size, client version/bu
 - **Methods:**
   - `get_dota_status(dota_path: Optional[Path] = None) -> DotaStatus` — Collect local Dota 2 status including running state, size on disk, version, and Steam profile.
   - `get_steam_profile() -> Optional[SteamProfileInfo]` — Return the currently logged-in or last-logged-in local Steam profile.
+  - `is_steam_running() -> bool` — Return True if a local Steam client process is currently running.
+  - `ensure_steam_account(target_steam_id: int | str, shutdown_timeout: float = 20.0) -> SteamAccountSwitchResult` — Verify local Steam account matches target ID (32-bit or 64-bit), switching when RememberPassword=1.
+  - `start_steam(steam_path: Optional[Path] = None) -> tuple[bool, str]` — Start the local Steam client detached.
 
 ### Domain: `failover`
 

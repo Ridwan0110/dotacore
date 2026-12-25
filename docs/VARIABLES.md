@@ -16,6 +16,7 @@ This file documents all the variables (including environment) that is used as co
 - `failover.launch_mode`: How the backup launches Dota 2 on failover (`steam_uri` or `direct`; default: `steam_uri`), stored in `~/.dotacore/config.yaml`
 - `failover.timeout_seconds`: Seconds without heartbeat while ready before backup launches Dota 2 (`5`–`120`; default: `15.0`), stored in `~/.dotacore/config.yaml`
 - `failover.interval_seconds`: Seconds between primary-to-backup failover heartbeats (`0.5`–`60`; default: `2.0`), stored in `~/.dotacore/config.yaml`
+- `failover.steam_id`: Optional Steam ID (32-bit account ID or 64-bit SteamID64; default: empty) verified before `failover server` launches Dota 2, stored in `~/.dotacore/config.yaml`
 
 # Environment Variables:
 
@@ -33,6 +34,7 @@ This file documents all the variables (including environment) that is used as co
 - `DOTACORE_FAILOVER_LAUNCH_MODE`: Runtime override for `failover.launch_mode` (`steam_uri` or `direct`)
 - `DOTACORE_FAILOVER_PORT`: Runtime override for `failover.port`
 - `DOTACORE_FAILOVER_READY_MODE`: Runtime override for `failover.ready_mode` (`match`, `dota`, or `always`)
+- `DOTACORE_FAILOVER_STEAM_ID`: Runtime override for `failover.steam_id` (32-bit account ID or 64-bit SteamID64)
 - `DOTACORE_FAILOVER_TARGET_URL`: Runtime override for `failover.target_url`
 - `DOTACORE_FAILOVER_TIMEOUT`: Runtime override for `failover.timeout_seconds`
 - `DOTACORE_FAILOVER_TOKEN`: Shared HMAC-SHA256 secret authenticating primary-to-backup failover requests (runtime override over stored `failover_token`)
