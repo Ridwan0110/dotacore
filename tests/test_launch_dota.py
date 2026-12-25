@@ -128,25 +128,28 @@ def test_dota_path_is_standalone_runtime_override(tmp_path: Path):
     assert mock_launch.call_args.kwargs["dota_path"] == tmp_path
 
 
-def test_cli_launch_dota_standalone_and_failure(tmp_path: Path, capsys):
+def test_cli_dota_help_and_launch_standalone(tmp_path: Path, capsys):
+    assert dotacore.main(["dota"]) == 0
+    assert "launch" in capsys.readouterr().out
+
     ok_steam = LaunchDotaResult(ok=True, message="Launched via Steam URI")
     with patch("backend.service.DotaCoreService.launch_dota_via_steam", return_value=ok_steam) as mock_steam:
-        assert dotacore.main(["launch-dota"]) == 0
+        assert dotacore.main(["dota", "launch"]) == 0
     mock_steam.assert_called_once()
     assert "Steam URI" in capsys.readouterr().out
 
     ok_res = LaunchDotaResult(ok=True, message="Launched Dota 2 (pid=123)", pid=123)
     with patch("backend.service.DotaCoreService.launch_dota", return_value=ok_res):
-        assert dotacore.main(["launch-dota", "--launch-mode", "direct", "--dota-path", str(tmp_path)]) == 0
+        assert dotacore.main(["dota", "launch", "--launch-mode", "direct", "--dota-path", str(tmp_path)]) == 0
     assert "pid=123" in capsys.readouterr().out
 
     fail_res = LaunchDotaResult(ok=False, message="No display server detected")
     with patch("backend.service.DotaCoreService.launch_dota_via_steam", return_value=fail_res):
-        assert dotacore.main(["launch-dota"]) == 1
+        assert dotacore.main(["dota", "launch"]) == 1
     assert "No display server detected" in capsys.readouterr().out
 
 
-def test_cli_launch_dota_steam_uri_mode_and_validation(tmp_path: Path, capsys):
+def test_cli_dota_launch_steam_uri_mode_and_validation(tmp_path: Path, capsys):
     ok_res = LaunchDotaResult(
         ok=True,
         message="Requested Dota 2 launch via Steam URI: steam://run/570//-novid%20-condebug/",
@@ -157,7 +160,8 @@ def test_cli_launch_dota_steam_uri_mode_and_validation(tmp_path: Path, capsys):
         assert (
             dotacore.main(
                 [
-                    "launch-dota",
+                    "dota",
+                    "launch",
                     "--launch-mode",
                     "steam_uri",
                     "--dota-launch-options",
@@ -172,15 +176,16 @@ def test_cli_launch_dota_steam_uri_mode_and_validation(tmp_path: Path, capsys):
 
     # --dota-path cannot be combined with --launch-mode steam_uri
     with pytest.raises(SystemExit) as exc:
-        dotacore.main(["launch-dota", "--launch-mode", "steam_uri", "--dota-path", str(tmp_path)])
+        dotacore.main(["dota", "launch", "--launch-mode", "steam_uri", "--dota-path", str(tmp_path)])
     assert exc.value.code == 2
     assert "--dota-path cannot be used with --launch-mode steam_uri" in capsys.readouterr().err
 
-    # Old top-level flags are no longer accepted
-    with pytest.raises(SystemExit) as exc_old:
-        dotacore.main(["--launch-dota"])
-    assert exc_old.value.code == 2
-    capsys.readouterr()
+    # Old launch-dota flag and top-level command are no longer accepted
+    for old in (["--launch-dota"], ["launch-dota"]):
+        with pytest.raises(SystemExit) as exc_old:
+            dotacore.main(old)
+        assert exc_old.value.code == 2
+        capsys.readouterr()
 
 
 def test_parse_launch_options_trims_and_preserves_quotes():
@@ -198,7 +203,7 @@ def test_parse_launch_options_trims_and_preserves_quotes():
 def test_cli_dota_launch_options_hyphen_forms_and_validation(capsys):
     # Unmatched quote inside options string -> exit 2
     with pytest.raises(SystemExit) as exc:
-        dotacore.main(["launch-dota", "--dota-launch-options", '-novid "unclosed'])
+        dotacore.main(["dota", "launch", "--dota-launch-options", '-novid "unclosed'])
     assert exc.value.code == 2
     assert "Invalid --dota-launch-options" in capsys.readouterr().err
 
@@ -207,7 +212,7 @@ def test_cli_dota_launch_options_hyphen_forms_and_validation(capsys):
     with patch("backend.service.DotaCoreService.launch_dota_via_steam", return_value=ok_res) as mock_launch:
         assert (
             dotacore.main(
-                ["launch-dota", "--dota-launch-options", "  -novid -condebug +fps_max 120  "]
+                ["dota", "launch", "--dota-launch-options", "  -novid -condebug +fps_max 120  "]
             )
             == 0
         )
@@ -217,7 +222,7 @@ def test_cli_dota_launch_options_hyphen_forms_and_validation(capsys):
     with patch("backend.service.DotaCoreService.launch_dota", return_value=ok_res) as mock_direct:
         assert (
             dotacore.main(
-                ["launch-dota", "--launch-mode", "direct", "--dota-launch-options=  -console -high  "]
+                ["dota", "launch", "--launch-mode", "direct", "--dota-launch-options=  -console -high  "]
             )
             == 0
         )

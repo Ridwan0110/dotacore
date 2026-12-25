@@ -47,7 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  python dotacore.py -m 9032315904 --download-replay -o ./my_replays --keep-archive\n"
             "  python dotacore.py -p 86745124 --limit 10 --offset 0\n"
             "  python dotacore.py --watch --auto-accept-match\n"
-            "  python dotacore.py launch-dota"
+            "  python dotacore.py dota launch"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -1012,8 +1012,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="Secret storage backend for failover_token and discord_webhook (default: auto)",
     )
 
-    launch_dota_parser = subparsers.add_parser(
-        "launch-dota",
+    dota_parser = subparsers.add_parser(
+        "dota",
+        help="Dota 2 client utilities (launch, etc.)",
+        description="Manage and interact with the local Dota 2 client.",
+    )
+    dota_subparsers = dota_parser.add_subparsers(
+        dest="dota_command",
+        title="dota commands",
+        metavar="ACTION",
+    )
+
+    dota_launch_parser = dota_subparsers.add_parser(
+        "launch",
         help="Launch the Dota 2 client directly or via Steam URI",
         description=(
             "Launch Dota 2 safely after checking display availability (Linux/Docker), "
@@ -1022,27 +1033,27 @@ def build_parser() -> argparse.ArgumentParser:
         ),
         epilog=(
             "Examples:\n"
-            "  python dotacore.py launch-dota\n"
-            "  python dotacore.py launch-dota --launch-mode steam_uri\n"
-            "  python dotacore.py launch-dota --dota-path \"D:/SteamLibrary/steamapps/common/dota 2 beta\"\n"
-            "  python dotacore.py launch-dota --dota-launch-options \"-novid -condebug\""
+            "  python dotacore.py dota launch\n"
+            "  python dotacore.py dota launch --launch-mode direct\n"
+            "  python dotacore.py dota launch --launch-mode direct --dota-path \"D:/SteamLibrary/steamapps/common/dota 2 beta\"\n"
+            "  python dotacore.py dota launch --dota-launch-options \"-novid -condebug\""
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    launch_dota_parser.add_argument(
+    dota_launch_parser.add_argument(
         "--launch-mode",
         choices=FAILOVER_LAUNCH_MODES,
         default="steam_uri",
         help="How to launch Dota 2: Steam URI or direct executable (default: steam_uri)",
     )
-    launch_dota_parser.add_argument(
+    dota_launch_parser.add_argument(
         "--dota-path",
         metavar="DIR",
         type=str,
         default=None,
         help="Explicit Dota 2 installation directory override (for --launch-mode direct)",
     )
-    launch_dota_parser.add_argument(
+    dota_launch_parser.add_argument(
         "--dota-launch-options",
         metavar="OPTS",
         type=str,
@@ -1516,32 +1527,44 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
         parser.error(f"Unknown archive command: {archive_action}")
 
-    if getattr(args, "command", None) == "launch-dota":
-        if args.launch_mode == "steam_uri" and args.dota_path is not None:
-            parser.error("--dota-path cannot be used with --launch-mode steam_uri.")
-
-        launch_extra_args: Optional[List[str]] = None
-        if args.dota_launch_options is not None:
-            try:
-                launch_extra_args = DotaGameFinder.parse_launch_options(args.dota_launch_options)
-            except ValueError as exc:
-                parser.error(f"Invalid --dota-launch-options value: {exc}")
-
-        selected_dota_path = Path(args.dota_path) if args.dota_path else None
-        ui = TerminalUI()
-        service = DotaCoreService(
-            provider_name=selected_provider,
-            dota_path=selected_dota_path,
-        )
-        if args.launch_mode == "steam_uri":
-            launch_res = service.launch_dota_via_steam(extra_args=launch_extra_args)
-        else:
-            launch_res = service.launch_dota(extra_args=launch_extra_args)
-        if launch_res.ok:
-            ui.print_success(launch_res.message)
+    if getattr(args, "command", None) == "dota":
+        dota_action = getattr(args, "dota_command", None)
+        if dota_action is None:
+            dota_parser = _get_subparser(parser, "dota")
+            if dota_parser is not None:
+                dota_parser.print_help()
+            else:
+                parser.print_help()
             return 0
-        ui.print_error(launch_res.message)
-        return 1
+
+        if dota_action == "launch":
+            if args.launch_mode == "steam_uri" and args.dota_path is not None:
+                parser.error("--dota-path cannot be used with --launch-mode steam_uri.")
+
+            launch_extra_args: Optional[List[str]] = None
+            if args.dota_launch_options is not None:
+                try:
+                    launch_extra_args = DotaGameFinder.parse_launch_options(args.dota_launch_options)
+                except ValueError as exc:
+                    parser.error(f"Invalid --dota-launch-options value: {exc}")
+
+            selected_dota_path = Path(args.dota_path) if args.dota_path else None
+            ui = TerminalUI()
+            service = DotaCoreService(
+                provider_name=selected_provider,
+                dota_path=selected_dota_path,
+            )
+            if args.launch_mode == "steam_uri":
+                launch_res = service.launch_dota_via_steam(extra_args=launch_extra_args)
+            else:
+                launch_res = service.launch_dota(extra_args=launch_extra_args)
+            if launch_res.ok:
+                ui.print_success(launch_res.message)
+                return 0
+            ui.print_error(launch_res.message)
+            return 1
+
+        parser.error(f"Unknown dota command: {dota_action}")
 
     _validate_args(parser, args)
 
