@@ -871,6 +871,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Raw Dota 2 launch options string passed on failover launch (quote it, e.g. \"-novid -condebug\")",
     )
     fo_server_parser.add_argument(
+        "--skip-auto-switch",
+        action="store_true",
+        help="Do not auto-switch mismatched Steam accounts at server startup (only report readiness)",
+    )
+    fo_server_parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Log and notify on trigger without actually launching Dota 2",
@@ -1375,6 +1380,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 steam_id=args.steam_id,
                 discord_webhook=args.discord_webhook,
                 dota_launch_options=args.dota_launch_options,
+                skip_auto_switch=args.skip_auto_switch,
                 dry_run=args.dry_run,
             )
         if fo_action in ("send", "heartbeat"):

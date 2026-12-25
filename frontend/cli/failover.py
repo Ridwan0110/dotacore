@@ -358,6 +358,7 @@ class FailoverCLI:
         steam_id: Optional[str] = None,
         discord_webhook: Optional[str] = None,
         dota_launch_options: Optional[str] = None,
+        skip_auto_switch: bool = False,
         dry_run: bool = False,
         stop_event: Optional[threading.Event] = None,
     ) -> int:
@@ -469,13 +470,14 @@ class FailoverCLI:
         if dry_run:
             self.ui.print_warning("DRY RUN enabled — Dota 2 will NOT actually be launched.")
 
-        preflight = self.service.run_failover_preflight(
+        startup_check = self.service.run_failover_startup_checks(
             steam_id=resolved_steam_id,
             launch_mode=resolved_launch_mode,
             extra_args=launch_extra_args,
+            auto_switch_steam_account=not skip_auto_switch,
         )
-        self.ui.print_section("Startup Pre-flight")
-        for check in preflight.checks:
+        self.ui.print_section("Startup Check")
+        for check in startup_check.checks:
             if check.ok:
                 self.ui.print_info(f"[OK] {check.message}")
             else:

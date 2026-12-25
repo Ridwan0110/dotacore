@@ -62,7 +62,7 @@ from .game_finder import (
     DotaGameFinder,
     DotaStatus,
     DotaUpdateStatus,
-    FailoverPreflightReport,
+    FailoverStartupCheckReport,
     LaunchDotaResult,
     SteamAccountSwitchResult,
     SteamLoginUserEntry,
@@ -416,21 +416,23 @@ class DotaCoreService:
         return DotaGameFinder.wait_for_dota_running(timeout_seconds=timeout_seconds)
 
     @capability("failover.standby")
-    def run_failover_preflight(
+    def run_failover_startup_checks(
         self,
         *,
         steam_id: Optional[str] = None,
         launch_mode: str = FAILOVER_DEFAULT_LAUNCH_MODE,
         extra_args: Optional[list[str]] = None,
         dota_path: Optional[Path] = None,
-    ) -> FailoverPreflightReport:
-        """Run non-blocking startup diagnostics for `failover server`."""
+        auto_switch_steam_account: bool = True,
+    ) -> FailoverStartupCheckReport:
+        """Run non-blocking startup checks for `failover server`."""
         resolved_dota = dota_path if dota_path is not None else self.dota_path
-        return DotaGameFinder.run_failover_preflight(
+        return DotaGameFinder.run_failover_startup_checks(
             steam_id=steam_id,
             launch_mode=launch_mode,
             extra_args=extra_args,
             dota_path=resolved_dota,
+            auto_switch_steam_account=auto_switch_steam_account,
         )
 
     @capability("game.status")

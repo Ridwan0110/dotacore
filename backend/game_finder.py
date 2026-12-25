@@ -93,7 +93,7 @@ class DotaUpdateStatus:
 
 
 @dataclass(frozen=True)
-class FailoverPreflightCheck:
+class FailoverStartupCheck:
     """Single non-blocking startup check result for `failover server`."""
 
     name: str
@@ -102,10 +102,10 @@ class FailoverPreflightCheck:
 
 
 @dataclass(frozen=True)
-class FailoverPreflightReport:
-    """Aggregated startup pre-flight checks for `failover server`."""
+class FailoverStartupCheckReport:
+    """Aggregated startup checks for `failover server`."""
 
-    checks: tuple[FailoverPreflightCheck, ...]
+    checks: tuple[FailoverStartupCheck, ...]
 
     @property
     def warnings(self) -> list[str]:
@@ -1501,24 +1501,25 @@ class DotaGameFinder:
             sleep_fn(max(0.05, float(poll_interval)))
 
     @classmethod
-    def run_failover_preflight(
+    def run_failover_startup_checks(
         cls,
         *,
         steam_id: Optional[str] = None,
         launch_mode: str = "steam_uri",
         extra_args: Optional[Sequence[str]] = None,
         dota_path: Optional[Path] = None,
+        auto_switch_steam_account: bool = True,
         min_free_disk_bytes: int = FAILOVER_MIN_FREE_DISK_BYTES,
         platform_name: Optional[str] = None,
-    ) -> FailoverPreflightReport:
-        """Run non-blocking startup diagnostics for `failover server`."""
+    ) -> FailoverStartupCheckReport:
+        """Run non-blocking startup checks for `failover server`."""
         plat = sys.platform if platform_name is None else platform_name
-        checks: list[FailoverPreflightCheck] = []
+        checks: list[FailoverStartupCheck] = []
 
         # 1. steam_uri + --dota-launch-options warning
         if launch_mode == "steam_uri" and extra_args:
             checks.append(
-                FailoverPreflightCheck(
+                FailoverStartupCheck(
                     name="launch_options",
                     ok=False,
                     message=(
@@ -1529,7 +1530,7 @@ class DotaGameFinder:
             )
         else:
             checks.append(
-                FailoverPreflightCheck(
+                FailoverStartupCheck(
                     name="launch_options",
                     ok=True,
                     message="Launch mode/options combination has no known modal blocker.",
@@ -1544,7 +1545,7 @@ class DotaGameFinder:
         )
         if resolved_dota is None or not resolved_dota.is_dir():
             checks.append(
-                FailoverPreflightCheck(
+                FailoverStartupCheck(
                     name="dota_install",
                     ok=False,
                     message="Dota 2 installation directory could not be found.",
@@ -1552,7 +1553,7 @@ class DotaGameFinder:
             )
         else:
             checks.append(
-                FailoverPreflightCheck(
+                FailoverStartupCheck(
                     name="dota_install",
                     ok=True,
                     message=f"Dota 2 found at {resolved_dota}",
@@ -1560,7 +1561,7 @@ class DotaGameFinder:
             )
             upd = cls.get_dota_update_status(resolved_dota)
             checks.append(
-                FailoverPreflightCheck(
+                FailoverStartupCheck(
                     name="dota_update",
                     ok=not upd.needs_update,
                     message=upd.description,
@@ -1571,7 +1572,7 @@ class DotaGameFinder:
                 free_gb = free_bytes / (1024 ** 3)
                 if free_bytes < min_free_disk_bytes:
                     checks.append(
-                        FailoverPreflightCheck(
+                        FailoverStartupCheck(
                             name="disk_space",
                             ok=False,
                             message=f"Low free disk space on Dota 2 drive: {free_gb:.1f} GiB free.",
@@ -1579,7 +1580,7 @@ class DotaGameFinder:
                     )
                 else:
                     checks.append(
-                        FailoverPreflightCheck(
+                        FailoverStartupCheck(
                             name="disk_space",
                             ok=True,
                             message=f"Disk space OK: {free_gb:.1f} GiB free.",
@@ -1591,7 +1592,7 @@ class DotaGameFinder:
         # 3. Steam running + profile + RememberPassword + WantsOfflineMode
         steam_running = cls.is_steam_running(platform_name=plat)
         checks.append(
-            FailoverPreflightCheck(
+            FailoverStartupCheck(
                 name="steam_running",
                 ok=steam_running,
                 message=(
@@ -1613,26 +1614,60 @@ class DotaGameFinder:
                 entry = cls.find_loginuser_entry(target_sid64, platform_name=plat)
                 if matches and (not steam_running or (profile and profile.is_active)):
                     checks.append(
-                        FailoverPreflightCheck(
+                        FailoverStartupCheck(
                             name="steam_account",
                             ok=True,
                             message=f"Steam account matches configured ID {target_sid64}.",
                         )
                     )
                 elif entry is not None and entry.remember_password:
-                    checks.append(
-                        FailoverPreflightCheck(
-                            name="steam_account",
-                            ok=True,
-                            message=(
-                                f"Steam account differs from {target_sid64}, "
-                                f"but auto-switch is ready (RememberPassword=1)."
-                            ),
+                    if not auto_switch_steam_account:
+                        checks.append(
+                            FailoverStartupCheck(
+                                name="steam_account",
+                                ok=True,
+                                message=(
+                                    f"Steam account differs from {target_sid64}, "
+                                    f"but auto-switch is ready (RememberPassword=1)."
+                                ),
+                            )
                         )
-                    )
+                    else:
+                        switch_res = cls.ensure_steam_account(
+                            target_sid64, platform_name=plat
+                        )
+                        if not switch_res.ok:
+                            checks.append(
+                                FailoverStartupCheck(
+                                    name="steam_account",
+                                    ok=False,
+                                    message=switch_res.message,
+                                )
+                            )
+                        elif switch_res.steam_was_restarted and not entry.wants_offline_mode:
+                            ok_login, login_msg = cls.wait_for_steam_login(
+                                target_sid64,
+                                steam_path=entry.profile.steam_path,
+                                platform_name=plat,
+                            )
+                            checks.append(
+                                FailoverStartupCheck(
+                                    name="steam_account",
+                                    ok=ok_login,
+                                    message=f"{switch_res.message} {login_msg}",
+                                )
+                            )
+                        else:
+                            checks.append(
+                                FailoverStartupCheck(
+                                    name="steam_account",
+                                    ok=True,
+                                    message=switch_res.message,
+                                )
+                            )
                 elif entry is not None:
                     checks.append(
-                        FailoverPreflightCheck(
+                        FailoverStartupCheck(
                             name="steam_account",
                             ok=False,
                             message=(
@@ -1643,7 +1678,7 @@ class DotaGameFinder:
                     )
                 else:
                     checks.append(
-                        FailoverPreflightCheck(
+                        FailoverStartupCheck(
                             name="steam_account",
                             ok=False,
                             message=(
@@ -1654,7 +1689,7 @@ class DotaGameFinder:
                     )
                 if entry is not None and entry.wants_offline_mode:
                     checks.append(
-                        FailoverPreflightCheck(
+                        FailoverStartupCheck(
                             name="steam_offline_mode",
                             ok=False,
                             message=(
@@ -1665,13 +1700,13 @@ class DotaGameFinder:
                     )
             except ValueError as exc:
                 checks.append(
-                    FailoverPreflightCheck(name="steam_account", ok=False, message=str(exc))
+                    FailoverStartupCheck(name="steam_account", ok=False, message=str(exc))
                 )
         elif profile is not None and profile.steam_id64 is not None:
             entry = cls.find_loginuser_entry(profile.steam_id64, platform_name=plat)
             if entry is not None and entry.wants_offline_mode:
                 checks.append(
-                    FailoverPreflightCheck(
+                    FailoverStartupCheck(
                         name="steam_offline_mode",
                         ok=False,
                         message=(
@@ -1681,7 +1716,7 @@ class DotaGameFinder:
                     )
                 )
 
-        return FailoverPreflightReport(checks=tuple(checks))
+        return FailoverStartupCheckReport(checks=tuple(checks))
 
     @classmethod
     def start_steam(
