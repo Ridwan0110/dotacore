@@ -6,7 +6,17 @@ from unittest.mock import patch
 import pytest
 
 import dotacore
+from backend.config import APP_VERSION
 from frontend.cli.watcher import MatchWatchRunner
+
+
+def test_version_flag_prints_app_version(capsys):
+    for flag in ("--version", "-V"):
+        with pytest.raises(SystemExit) as exc_info:
+            dotacore.main([flag])
+        assert exc_info.value.code == 0
+        out = capsys.readouterr().out.strip()
+        assert out == f"DotaCore {APP_VERSION}"
 
 
 def test_auto_accept_without_watch_errors(capsys):
