@@ -851,7 +851,7 @@ def test_failover_warnings_offline_mode_and_launch_retries(tmp_path: Path):
     mock_start.assert_called_once_with(steam_path=tmp_path)
     mock_dota_launch.assert_not_called()
 
-    # 3. Preflight catches launch_options + update + offline mode
+    # 3. Startup check catches launch_options + update + offline mode
     target_id64 = STEAM64_OFFSET + 12345
     with patch.object(DotaGameFinder, "find_installation", return_value=tmp_path), patch.object(
         DotaGameFinder, "get_dota_update_status", return_value=upd_pending
@@ -866,7 +866,7 @@ def test_failover_warnings_offline_mode_and_launch_retries(tmp_path: Path):
             wants_offline_mode=True,
         ),
     ):
-        report = DotaGameFinder.run_failover_preflight(
+        report = DotaGameFinder.run_failover_startup_checks(
             steam_id=str(target_id64),
             launch_mode="steam_uri",
             extra_args=["-novid"],
@@ -929,3 +929,58 @@ def test_progress_notification_only_fires_when_launch_exceeds_delay():
     assert len(progress_slow) == 1
     assert "still in progress" in progress_slow[0].lower()
     assert final_slow == [True]
+
+
+def test_startup_check_auto_switches_unless_skipped(tmp_path: Path):
+    target_id64 = STEAM64_OFFSET + 12345
+    other_id64 = STEAM64_OFFSET + 99999
+    target_entry = SteamLoginUserEntry(
+        profile=SteamProfileInfo(steam_id64=target_id64, account_id=12345, account_name="target_user", steam_path=tmp_path),
+        remember_password=True,
+        wants_offline_mode=False,
+    )
+    other_profile = SteamProfileInfo(steam_id64=other_id64, account_id=99999, account_name="other_user", is_active=True)
+
+    # Default (auto_switch_steam_account=True): switches and restarts/waits for login
+    with patch.object(DotaGameFinder, "find_installation", return_value=tmp_path), patch.object(
+        DotaGameFinder, "get_dota_update_status", return_value=DotaUpdateStatus(4, True, False, "Ready")
+    ), patch.object(DotaGameFinder, "is_steam_running", return_value=True), patch.object(
+        DotaGameFinder, "get_steam_profile", return_value=other_profile
+    ), patch.object(
+        DotaGameFinder, "find_loginuser_entry", return_value=target_entry
+    ), patch.object(
+        DotaGameFinder,
+        "ensure_steam_account",
+        return_value=SteamAccountSwitchResult(
+            ok=True,
+            message="Switched Steam AutoLoginUser to 'target_user'.",
+            switched=True,
+            steam_was_restarted=True,
+            matched_profile=target_entry.profile,
+        ),
+    ) as mock_switch, patch.object(
+        DotaGameFinder, "wait_for_steam_login", return_value=(True, "Logged in.")
+    ) as mock_wait:
+        report = DotaGameFinder.run_failover_startup_checks(steam_id=str(target_id64))
+    mock_switch.assert_called_once()
+    mock_wait.assert_called_once()
+    acct_check = next(c for c in report.checks if c.name == "steam_account")
+    assert acct_check.ok is True
+    assert "Switched Steam AutoLoginUser" in acct_check.message
+
+    # With auto_switch_steam_account=False (--skip-auto-switch): reports ready without switching
+    with patch.object(DotaGameFinder, "find_installation", return_value=tmp_path), patch.object(
+        DotaGameFinder, "get_dota_update_status", return_value=DotaUpdateStatus(4, True, False, "Ready")
+    ), patch.object(DotaGameFinder, "is_steam_running", return_value=True), patch.object(
+        DotaGameFinder, "get_steam_profile", return_value=other_profile
+    ), patch.object(
+        DotaGameFinder, "find_loginuser_entry", return_value=target_entry
+    ), patch.object(DotaGameFinder, "ensure_steam_account") as mock_switch_skip:
+        report_skip = DotaGameFinder.run_failover_startup_checks(
+            steam_id=str(target_id64),
+            auto_switch_steam_account=False,
+        )
+    mock_switch_skip.assert_not_called()
+    acct_skip = next(c for c in report_skip.checks if c.name == "steam_account")
+    assert acct_skip.ok is True
+    assert "auto-switch is ready (RememberPassword=1)" in acct_skip.message
