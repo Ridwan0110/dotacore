@@ -8,12 +8,61 @@ import shlex
 import shutil
 import subprocess
 import sys
-from typing import Any, Optional, Sequence, Tuple
+import time
+from typing import Any, Callable, Optional, Sequence, Tuple
 from urllib.parse import quote
 
-from .config import FAILOVER_DOTA_APP_ID
+from .config import FAILOVER_DOTA_APP_ID, FAILOVER_STEAM_SHUTDOWN_TIMEOUT_SECONDS
 
 STEAM64_OFFSET = 76561197960265728
+STEAM32_MAX = 0xFFFFFFFF
+
+
+def normalize_steam_id(raw: int | str) -> tuple[int, int]:
+    """
+    Parse a 32-bit Steam account ID or 64-bit SteamID64 and return `(account_id, steam_id64)`.
+
+    Raises ValueError if the input is not a valid positive numeric Steam ID.
+    """
+    if isinstance(raw, bool):
+        raise ValueError(f"Invalid Steam ID '{raw}'. Expected a 32-bit or 64-bit numeric ID.")
+    cleaned = str(raw).strip()
+    if not cleaned or not cleaned.isdigit():
+        raise ValueError(
+            f"Invalid Steam ID '{raw}'. Expected a numeric 32-bit account ID or 64-bit SteamID64."
+        )
+    value = int(cleaned)
+    if value >= STEAM64_OFFSET:
+        account_id = value - STEAM64_OFFSET
+        if 1 <= account_id <= STEAM32_MAX:
+            return account_id, value
+    elif 1 <= value <= STEAM32_MAX:
+        return value, STEAM64_OFFSET + value
+    raise ValueError(
+        f"Steam ID '{raw}' is out of range for both 32-bit account ID and 64-bit SteamID64."
+    )
+
+
+@dataclass(frozen=True)
+class SteamLoginUserEntry:
+    """Single account entry parsed from Steam's config/loginusers.vdf."""
+
+    profile: SteamProfileInfo
+    most_recent: bool = False
+    auto_login: bool = False
+    remember_password: bool = False
+    vdf_path: Optional[Path] = None
+
+
+@dataclass(frozen=True)
+class SteamAccountSwitchResult:
+    """Outcome of verifying and (when permitted) switching the local Steam account."""
+
+    ok: bool
+    message: str
+    switched: bool = False
+    steam_was_restarted: bool = False
+    matched_profile: Optional[SteamProfileInfo] = None
 
 
 @dataclass(frozen=True)
@@ -810,10 +859,10 @@ class DotaGameFinder:
         return total_bytes
 
     @staticmethod
-    def parse_loginusers_vdf(vdf_path: Path) -> list[tuple[SteamProfileInfo, bool, bool]]:
+    def parse_loginusers_entries(vdf_path: Path) -> list[SteamLoginUserEntry]:
         """
-        Parse Steam's config/loginusers.vdf file.
-        Returns tuples of `(SteamProfileInfo, most_recent, auto_login)`.
+        Parse Steam's config/loginusers.vdf file into detailed SteamLoginUserEntry records
+        including RememberPassword, MostRecent, and AutoLogin flags.
         """
         if not vdf_path.is_file():
             return []
@@ -827,7 +876,7 @@ class DotaGameFinder:
             return []
 
         steam_root = vdf_path.parent.parent if vdf_path.parent.name.lower() == "config" else None
-        results: list[tuple[SteamProfileInfo, bool, bool]] = []
+        results: list[SteamLoginUserEntry] = []
         for raw_id, entry in users_block.items():
             if not isinstance(entry, dict):
                 continue
@@ -842,6 +891,7 @@ class DotaGameFinder:
             timestamp = _parse_int(entry.get("timestamp"))
             most_recent = _parse_vdf_bool(entry.get("mostrecent"))
             auto_login = _parse_vdf_bool(entry.get("autologin"))
+            remember_password = _parse_vdf_bool(entry.get("rememberpassword"))
 
             profile = SteamProfileInfo(
                 steam_id64=steam_id64,
@@ -853,8 +903,417 @@ class DotaGameFinder:
                 last_login_timestamp=timestamp,
                 steam_path=steam_root,
             )
-            results.append((profile, most_recent, auto_login))
+            results.append(
+                SteamLoginUserEntry(
+                    profile=profile,
+                    most_recent=most_recent,
+                    auto_login=auto_login,
+                    remember_password=remember_password,
+                    vdf_path=vdf_path,
+                )
+            )
         return results
+
+    @classmethod
+    def parse_loginusers_vdf(cls, vdf_path: Path) -> list[tuple[SteamProfileInfo, bool, bool]]:
+        """
+        Parse Steam's config/loginusers.vdf file.
+        Returns tuples of `(SteamProfileInfo, most_recent, auto_login)`.
+        """
+        return [
+            (entry.profile, entry.most_recent, entry.auto_login)
+            for entry in cls.parse_loginusers_entries(vdf_path)
+        ]
+
+    @classmethod
+    def find_loginuser_entry(
+        cls,
+        steam_id: int | str,
+        *,
+        steam_roots: Optional[Sequence[Path]] = None,
+        platform_name: Optional[str] = None,
+    ) -> Optional[SteamLoginUserEntry]:
+        """Look up a specific 32-bit or 64-bit Steam ID in local loginusers.vdf files."""
+        target_account_id, target_steam_id64 = normalize_steam_id(steam_id)
+        candidate_roots: list[Path] = []
+        if steam_roots is not None:
+            candidate_roots = [Path(r) for r in steam_roots]
+        else:
+            _active, _auto, reg_steam_path = cls._read_steam_session_state(
+                platform_name=platform_name
+            )
+            if reg_steam_path is not None:
+                candidate_roots.append(reg_steam_path)
+            for root in cls.find_steam_roots():
+                if root not in candidate_roots:
+                    candidate_roots.append(root)
+
+        for root in candidate_roots:
+            vdf_file = root / "config" / "loginusers.vdf"
+            if not vdf_file.is_file():
+                continue
+            for entry in cls.parse_loginusers_entries(vdf_file):
+                if (
+                    entry.profile.steam_id64 == target_steam_id64
+                    or entry.profile.account_id == target_account_id
+                ):
+                    return entry
+        return None
+
+    @classmethod
+    def is_steam_running(cls, *, platform_name: Optional[str] = None) -> bool:
+        """Return True if a Steam client process is currently running on this machine."""
+        plat = sys.platform if platform_name is None else platform_name
+        if plat == "win32":
+            return cls._is_process_running_windows("steam.exe")
+        candidates = ("steam_osx", "Steam", "steam") if plat == "darwin" else ("steam",)
+        for proc_name in candidates:
+            try:
+                proc = subprocess.run(
+                    ["pgrep", "-x", proc_name],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=2,
+                    check=False,
+                )
+                if proc.returncode == 0:
+                    return True
+            except (OSError, subprocess.SubprocessError):
+                return False
+        return False
+
+    @classmethod
+    def _find_steam_executable(
+        cls,
+        *,
+        steam_path: Optional[Path] = None,
+        platform_name: Optional[str] = None,
+    ) -> Optional[Path]:
+        plat = sys.platform if platform_name is None else platform_name
+        if plat == "win32":
+            try:
+                import winreg
+
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
+                    raw_exe, _ = winreg.QueryValueEx(key, "SteamExe")
+                    if raw_exe:
+                        p = Path(str(raw_exe))
+                        if p.is_file():
+                            return p
+            except Exception:
+                pass
+            roots = [steam_path] if steam_path is not None else cls.find_steam_roots()
+            for root in roots:
+                if root is None:
+                    continue
+                cand = Path(root) / "steam.exe"
+                if cand.is_file():
+                    return cand
+            return None
+        if plat == "darwin":
+            mac_app = Path("/Applications/Steam.app")
+            return mac_app if mac_app.exists() else None
+        which_steam = shutil.which("steam")
+        if which_steam:
+            return Path(which_steam)
+        roots = [steam_path] if steam_path is not None else cls.find_steam_roots()
+        for root in roots:
+            if root is None:
+                continue
+            cand = Path(root) / "steam.sh"
+            if cand.is_file():
+                return cand
+        return None
+
+    @classmethod
+    def shutdown_steam_gracefully(
+        cls,
+        *,
+        steam_path: Optional[Path] = None,
+        timeout_seconds: float = FAILOVER_STEAM_SHUTDOWN_TIMEOUT_SECONDS,
+        poll_interval: float = 0.5,
+        platform_name: Optional[str] = None,
+        is_running_fn: Optional[Callable[[], bool]] = None,
+        clock: Callable[[], float] = time.monotonic,
+        sleep_fn: Callable[[float], None] = time.sleep,
+    ) -> tuple[bool, str]:
+        """Request a graceful Steam shutdown and wait for the client process to exit."""
+        plat = sys.platform if platform_name is None else platform_name
+        check_running = is_running_fn or (lambda: cls.is_steam_running(platform_name=plat))
+        if not check_running():
+            return True, "Steam is already stopped."
+
+        steam_exe = cls._find_steam_executable(steam_path=steam_path, platform_name=plat)
+        if plat == "win32":
+            if steam_exe is None:
+                return False, "Could not locate steam.exe to request graceful shutdown."
+            cmd = [str(steam_exe), "-shutdown"]
+        elif plat == "darwin":
+            cmd = (
+                ["open", "-a", "Steam", "--args", "-shutdown"]
+                if steam_exe is None
+                else ["osascript", "-e", 'quit app "Steam"']
+            )
+        else:
+            cmd = [str(steam_exe), "-shutdown"] if steam_exe is not None else ["steam", "-shutdown"]
+
+        try:
+            subprocess.Popen(
+                cmd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError as exc:
+            return False, f"Failed requesting graceful Steam shutdown: {exc}"
+
+        deadline = clock() + max(1.0, float(timeout_seconds))
+        while clock() < deadline:
+            if not check_running():
+                return True, "Steam exited gracefully."
+            sleep_fn(max(0.1, float(poll_interval)))
+
+        return (
+            False,
+            f"Steam did not exit within {timeout_seconds:g}s after graceful shutdown request.",
+        )
+
+    @classmethod
+    def set_steam_auto_login_user(
+        cls,
+        account_name: str,
+        *,
+        platform_name: Optional[str] = None,
+        registry_vdf_path: Optional[Path] = None,
+    ) -> tuple[bool, str]:
+        """Update Steam's AutoLoginUser setting for the next client launch."""
+        cleaned = (account_name or "").strip()
+        if not cleaned:
+            return False, "Cannot set AutoLoginUser to an empty account name."
+
+        plat = sys.platform if platform_name is None else platform_name
+        if plat == "win32":
+            try:
+                import winreg
+
+                with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
+                    winreg.SetValueEx(key, "AutoLoginUser", 0, winreg.REG_SZ, cleaned)
+                return True, f"Set Windows Steam AutoLoginUser to '{cleaned}'."
+            except OSError as exc:
+                return False, f"Failed updating Windows registry AutoLoginUser: {exc}"
+
+        reg_path = (
+            Path(registry_vdf_path)
+            if registry_vdf_path is not None
+            else Path.home() / ".steam" / "registry.vdf"
+        )
+        if not reg_path.is_file():
+            return False, f"Steam registry file not found at: {reg_path}"
+
+        try:
+            content = reg_path.read_text(encoding="utf-8", errors="ignore")
+            escaped = cleaned.replace("\\", "\\\\").replace('"', '\\"')
+            pattern = re.compile(r'("AutoLoginUser"\s+")([^"]*)(")', re.IGNORECASE)
+            if pattern.search(content):
+                updated = pattern.sub(rf'\g<1>{escaped}\g<3>', content, count=1)
+            else:
+                steam_block = re.compile(r'("Steam"\s*\{\s*)', re.IGNORECASE)
+                if not steam_block.search(content):
+                    return (
+                        False,
+                        f"Could not locate Steam section in {reg_path} to update AutoLoginUser.",
+                    )
+                updated = steam_block.sub(
+                    rf'\g<1>\t\t\t\t\t"AutoLoginUser"\t\t"{escaped}"\n',
+                    content,
+                    count=1,
+                )
+            tmp_path = reg_path.with_suffix(".vdf.tmp")
+            tmp_path.write_text(updated, encoding="utf-8")
+            os.replace(tmp_path, reg_path)
+            return True, f"Updated AutoLoginUser to '{cleaned}' in {reg_path}."
+        except OSError as exc:
+            return False, f"Failed updating AutoLoginUser in {reg_path}: {exc}"
+
+    @classmethod
+    def ensure_steam_account(
+        cls,
+        target_steam_id: int | str,
+        *,
+        steam_roots: Optional[Sequence[Path]] = None,
+        platform_name: Optional[str] = None,
+        shutdown_timeout: float = FAILOVER_STEAM_SHUTDOWN_TIMEOUT_SECONDS,
+        is_steam_running_fn: Optional[Callable[[], bool]] = None,
+        get_profile_fn: Optional[Callable[[], Optional[SteamProfileInfo]]] = None,
+        find_entry_fn: Optional[Callable[[int], Optional[SteamLoginUserEntry]]] = None,
+        shutdown_fn: Optional[Callable[[Optional[Path]], tuple[bool, str]]] = None,
+        set_auto_login_fn: Optional[Callable[[str], tuple[bool, str]]] = None,
+    ) -> SteamAccountSwitchResult:
+        """
+        Verify the active (if Steam is running) or last logged-in Steam account matches
+        `target_steam_id` (32-bit or 64-bit). On mismatch, check loginusers.vdf for
+        RememberPassword == "1"; if allowed, gracefully exit Steam, switch AutoLoginUser,
+        and report ready for launch.
+        """
+        try:
+            target_account_id, target_steam_id64 = normalize_steam_id(target_steam_id)
+        except ValueError as exc:
+            return SteamAccountSwitchResult(ok=False, message=str(exc))
+
+        plat = sys.platform if platform_name is None else platform_name
+        check_running = is_steam_running_fn or (lambda: cls.is_steam_running(platform_name=plat))
+        steam_running = bool(check_running())
+
+        fetch_profile = get_profile_fn or (
+            lambda: cls.get_steam_profile(steam_roots=steam_roots, platform_name=plat)
+        )
+        current_profile = fetch_profile()
+
+        def _matches(profile: Optional[SteamProfileInfo]) -> bool:
+            if profile is None:
+                return False
+            return (
+                profile.steam_id64 == target_steam_id64
+                or profile.account_id == target_account_id
+            )
+
+        if current_profile is not None:
+            if steam_running and current_profile.is_active and _matches(current_profile):
+                return SteamAccountSwitchResult(
+                    ok=True,
+                    message=(
+                        f"Active Steam account matches configured ID {target_steam_id64} "
+                        f"(account_id={target_account_id})."
+                    ),
+                    matched_profile=current_profile,
+                )
+            if not steam_running and _matches(current_profile):
+                return SteamAccountSwitchResult(
+                    ok=True,
+                    message=(
+                        f"Last logged-in Steam account matches configured ID {target_steam_id64} "
+                        f"(account_id={target_account_id})."
+                    ),
+                    matched_profile=current_profile,
+                )
+
+        # Mismatch (or Steam running without active user match) -> inspect loginusers.vdf
+        lookup_entry = find_entry_fn or (
+            lambda sid64: cls.find_loginuser_entry(
+                sid64, steam_roots=steam_roots, platform_name=plat
+            )
+        )
+        entry = lookup_entry(target_steam_id64)
+
+        current_desc = (
+            f"{current_profile.steam_id64} ({current_profile.account_name or 'unknown'})"
+            if current_profile is not None and current_profile.steam_id64 is not None
+            else (current_profile.account_name if current_profile and current_profile.account_name else "unknown")
+        )
+        if entry is None:
+            return SteamAccountSwitchResult(
+                ok=False,
+                message=(
+                    f"Steam account mismatch: current/last={current_desc}, "
+                    f"expected={target_steam_id64} (account_id={target_account_id}). "
+                    "Target account was not found in loginusers.vdf; cancelled Dota 2 launch."
+                ),
+            )
+
+        if not entry.remember_password:
+            return SteamAccountSwitchResult(
+                ok=False,
+                message=(
+                    f"Steam account mismatch: current/last={current_desc}, "
+                    f"expected={target_steam_id64} ({entry.profile.account_name or 'unknown'}). "
+                    "RememberPassword is not enabled (RememberPassword != '1'); cancelled Dota 2 launch."
+                ),
+            )
+
+        target_account_name = (entry.profile.account_name or "").strip()
+        if not target_account_name:
+            return SteamAccountSwitchResult(
+                ok=False,
+                message=(
+                    f"Steam account {target_steam_id64} found in loginusers.vdf with RememberPassword=1, "
+                    "but AccountName is missing so AutoLoginUser cannot be updated."
+                ),
+            )
+
+        restarted = False
+        if steam_running:
+            do_shutdown = shutdown_fn or (
+                lambda sp: cls.shutdown_steam_gracefully(
+                    steam_path=sp,
+                    timeout_seconds=shutdown_timeout,
+                    platform_name=plat,
+                )
+            )
+            ok_down, down_msg = do_shutdown(entry.profile.steam_path)
+            if not ok_down:
+                return SteamAccountSwitchResult(
+                    ok=False,
+                    message=f"Cancelled Dota 2 launch: {down_msg}",
+                )
+            restarted = True
+
+        do_set_auto = set_auto_login_fn or (
+            lambda name: cls.set_steam_auto_login_user(name, platform_name=plat)
+        )
+        ok_switch, switch_msg = do_set_auto(target_account_name)
+        if not ok_switch:
+            return SteamAccountSwitchResult(
+                ok=False,
+                message=f"Cancelled Dota 2 launch: {switch_msg}",
+            )
+
+        return SteamAccountSwitchResult(
+            ok=True,
+            message=(
+                f"Switched Steam AutoLoginUser to '{target_account_name}' "
+                f"({target_steam_id64} / account_id={target_account_id}) "
+                f"and ready to launch Dota 2."
+            ),
+            switched=True,
+            steam_was_restarted=restarted,
+            matched_profile=entry.profile,
+        )
+
+    @classmethod
+    def start_steam(
+        cls,
+        *,
+        steam_path: Optional[Path] = None,
+        platform_name: Optional[str] = None,
+    ) -> tuple[bool, str]:
+        """Start the Steam client detached so direct Dota 2 launches can authenticate."""
+        plat = sys.platform if platform_name is None else platform_name
+        steam_exe = cls._find_steam_executable(steam_path=steam_path, platform_name=plat)
+        if plat == "darwin":
+            cmd = ["open", "-a", "Steam"]
+        elif steam_exe is not None:
+            cmd = [str(steam_exe)]
+        elif plat != "win32":
+            cmd = ["steam"]
+        else:
+            return False, "Could not locate steam.exe to start Steam."
+        try:
+            popen_kwargs: dict[str, Any] = {
+                "stdin": subprocess.DEVNULL,
+                "stdout": subprocess.DEVNULL,
+                "stderr": subprocess.DEVNULL,
+                "close_fds": True,
+            }
+            if plat == "win32":
+                popen_kwargs["creationflags"] = getattr(
+                    subprocess, "DETACHED_PROCESS", 0
+                ) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            else:
+                popen_kwargs["start_new_session"] = True
+            subprocess.Popen(cmd, **popen_kwargs)
+            return True, f"Started Steam client: {' '.join(cmd)}"
+        except OSError as exc:
+            return False, f"Failed starting Steam client: {exc}"
 
     @classmethod
     def _read_steam_session_state(

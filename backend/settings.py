@@ -32,6 +32,7 @@ from .config import (
     FAILOVER_PORT_ENV_VAR,
     FAILOVER_READY_MODE_ENV_VAR,
     FAILOVER_READY_MODES,
+    FAILOVER_STEAM_ID_ENV_VAR,
     FAILOVER_TARGET_URL_ENV_VAR,
     FAILOVER_TIMEOUT_ENV_VAR,
     FAILOVER_TIMEOUT_SECONDS,
@@ -120,6 +121,13 @@ KNOWN_CONFIG_KEYS: dict[str, ConfigKeySpec] = {
         value_type="float",
         min_value=FAILOVER_MIN_INTERVAL_SECONDS,
         max_value=FAILOVER_MAX_INTERVAL_SECONDS,
+    ),
+    "failover.steam_id": ConfigKeySpec(
+        key="failover.steam_id",
+        default="",
+        description="Optional Steam ID (32-bit account ID or 64-bit SteamID64) verified before failover launches Dota 2.",
+        env_var=FAILOVER_STEAM_ID_ENV_VAR,
+        value_type="steam_id",
     ),
 }
 
@@ -253,6 +261,14 @@ class AppConfigManager:
                     f"Value '{fval}' for '{spec.key}' must be <= {spec.max_value:g}."
                 )
             return fval
+        if spec.value_type == "steam_id":
+            cleaned = str(raw_value).strip()
+            if not cleaned:
+                return ""
+            from .game_finder import normalize_steam_id
+
+            normalize_steam_id(cleaned)
+            return cleaned
         return str(raw_value).strip()
 
     def get_value(self, key: str, *, include_env: bool = True) -> Any:

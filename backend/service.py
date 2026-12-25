@@ -53,7 +53,13 @@ from .failover import (
     StdlibFailoverHTTPServer,
     send_discord_webhook,
 )
-from .game_finder import DotaGameFinder, DotaStatus, LaunchDotaResult, SteamProfileInfo
+from .game_finder import (
+    DotaGameFinder,
+    DotaStatus,
+    LaunchDotaResult,
+    SteamAccountSwitchResult,
+    SteamProfileInfo,
+)
 from .log_watcher import DotaLogWatcher
 from .models import MatchDetails, PlayerMatchSummary, ReplaySource
 from .settings import AppConfigManager, ConfigEntry
@@ -342,6 +348,29 @@ class DotaCoreService:
     def get_steam_profile(self) -> Optional[SteamProfileInfo]:
         """Return the currently logged-in or last-logged-in local Steam profile."""
         return DotaGameFinder.get_steam_profile()
+
+    @capability("game.status")
+    def is_steam_running(self) -> bool:
+        """Return True if a local Steam client process is currently running."""
+        return DotaGameFinder.is_steam_running()
+
+    @capability("game.status")
+    def ensure_steam_account(
+        self,
+        target_steam_id: int | str,
+        *,
+        shutdown_timeout: float = 20.0,
+    ) -> SteamAccountSwitchResult:
+        """Verify local Steam account matches target ID (32-bit or 64-bit), switching when RememberPassword=1."""
+        return DotaGameFinder.ensure_steam_account(
+            target_steam_id,
+            shutdown_timeout=shutdown_timeout,
+        )
+
+    @capability("game.status")
+    def start_steam(self, *, steam_path: Optional[Path] = None) -> tuple[bool, str]:
+        """Start the local Steam client detached."""
+        return DotaGameFinder.start_steam(steam_path=steam_path)
 
     @capability(
         "failover.sender",
