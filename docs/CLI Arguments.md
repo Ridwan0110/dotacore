@@ -12,7 +12,7 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 
 | Group | Argument Count | Flags |
 | --- | --- | --- |
-| `options` | 4 | `-h`, `--ui`, `--provider`, `--dota-path` |
+| `options` | 5 | `-h`, `--version`, `--ui`, `--provider`, `--dota-path` |
 | `match lookup & replays` | 8 | `--match-id`, `--expanded-scoreboard`, `--download-replay`, `--output-dir`, `--keep-archive`, `--no-decompress`, `--no-parse`, `--force` |
 | `player profile history` | 3 | `--profile`, `--limit`, `--offset` |
 | `watch mode` | 5 | `--watch`, `--auto-accept-match`, `--restore-focus-on-match-accept`, `--dry-run-auto-accept`, `--dota-log-path` |
@@ -24,6 +24,7 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
+| `--version`, `-V` | flag | — | Show program's version number and exit |
 | `--ui` | choice (`cli`) | `cli` | Frontend interface to launch (default: cli) |
 | `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml) |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override at runtime |
