@@ -12,6 +12,8 @@ Supports plug-and-play frontends (CLI, future TUI/Web/GUI) and an explicit
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
+import json
 import os
 from pathlib import Path
 from typing import List, Optional
@@ -47,7 +49,8 @@ def build_parser() -> argparse.ArgumentParser:
             "  python dotacore.py -m 9032315904 --download-replay -o ./my_replays --keep-archive\n"
             "  python dotacore.py -p 86745124 --limit 10 --offset 0\n"
             "  python dotacore.py --watch --auto-accept-match\n"
-            "  python dotacore.py dota launch"
+            "  python dotacore.py dota launch\n"
+            "  python dotacore.py dota status"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -1014,8 +1017,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     dota_parser = subparsers.add_parser(
         "dota",
-        help="Dota 2 client utilities (launch, etc.)",
-        description="Manage and interact with the local Dota 2 client.",
+        help="Dota 2 client utilities (launch, status)",
+        description="Manage and inspect the local Dota 2 client.",
     )
     dota_subparsers = dota_parser.add_subparsers(
         dest="dota_command",
@@ -1059,6 +1062,34 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         default=None,
         help="Raw Dota 2 launch options string passed to the game (quote it, e.g. \"-novid -condebug\"; outer whitespace is trimmed)",
+    )
+
+    dota_status_parser = dota_subparsers.add_parser(
+        "status",
+        help="Show local Dota 2 status, size on disk, version, and Steam profile",
+        description=(
+            "Inspect local Dota 2 running state, install path, actual on-disk size, "
+            "version/build metadata, and the currently logged-in (or last logged-in) Steam profile."
+        ),
+        epilog=(
+            "Examples:\n"
+            "  python dotacore.py dota status\n"
+            "  python dotacore.py dota status --json\n"
+            "  python dotacore.py dota status --dota-path \"D:/SteamLibrary/steamapps/common/dota 2 beta\""
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    dota_status_parser.add_argument(
+        "--dota-path",
+        metavar="DIR",
+        type=str,
+        default=None,
+        help="Explicit Dota 2 installation directory override",
+    )
+    dota_status_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print output as machine-readable JSON",
     )
 
     return parser
@@ -1563,6 +1594,70 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return 0
             ui.print_error(launch_res.message)
             return 1
+
+        if dota_action == "status":
+            selected_dota_path = Path(args.dota_path) if args.dota_path else None
+            ui = TerminalUI()
+            service = DotaCoreService(
+                provider_name=selected_provider,
+                dota_path=selected_dota_path,
+            )
+            status = service.get_dota_status()
+            if args.json:
+                os.sys.stdout.write(json.dumps(status.to_dict(), indent=2) + "\n")
+                return 0
+
+            ui.print_section("Dota 2 Status")
+            ui.print_info(f"Running:        {'Yes' if status.is_running else 'No'}")
+            if status.installed:
+                ui.print_info(f"Path:           {status.dota_path}")
+                if status.executable_path:
+                    ui.print_info(f"Executable:     {status.executable_path}")
+                if status.size_bytes is not None:
+                    ui.print_info(f"Size on disk:   {ui.format_bytes(status.size_bytes)}")
+                if status.client_version:
+                    date_parts = [p for p in (status.version_date, status.version_time) if p]
+                    date_suffix = f" ({' '.join(date_parts)})" if date_parts else ""
+                    ui.print_info(f"Version:        v{status.client_version}{date_suffix}")
+                else:
+                    ui.print_info("Version:        Unknown")
+                if status.source_revision:
+                    ui.print_info(f"Source rev:     {status.source_revision}")
+                if status.build_id:
+                    ui.print_info(f"Steam build ID: {status.build_id}")
+            else:
+                missing_detail = (
+                    f" ({status.dota_path} not found)"
+                    if status.dota_path is not None
+                    else " (Dota 2 installation not found)"
+                )
+                ui.print_info(f"Installed:      No{missing_detail}")
+
+            profile = status.steam_profile
+            if profile is None:
+                ui.print_info("Steam profile:  Unknown (no active or cached Steam profile found)")
+            else:
+                if profile.persona_name and profile.account_name:
+                    name_label = f"{profile.persona_name} ({profile.account_name})"
+                else:
+                    name_label = profile.persona_name or profile.account_name or "Unknown"
+                id_parts = []
+                if profile.account_id is not None:
+                    id_parts.append(f"Account ID: {profile.account_id}")
+                if profile.steam_id64 is not None:
+                    id_parts.append(f"Steam64: {profile.steam_id64}")
+                id_text = f" - {', '.join(id_parts)}" if id_parts else ""
+                if profile.is_active:
+                    state_text = "[currently logged in]"
+                elif profile.last_login_timestamp:
+                    dt_str = datetime.fromtimestamp(
+                        profile.last_login_timestamp, tz=timezone.utc
+                    ).strftime("%Y-%m-%d %H:%M UTC")
+                    state_text = f"[last logged in: {dt_str}]"
+                else:
+                    state_text = "[last logged in before shutdown]"
+                ui.print_info(f"Steam profile:  {name_label}{id_text} {state_text}")
+            return 0
 
         parser.error(f"Unknown dota command: {dota_action}")
 

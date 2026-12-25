@@ -13,6 +13,166 @@ from urllib.parse import quote
 
 from .config import FAILOVER_DOTA_APP_ID
 
+STEAM64_OFFSET = 76561197960265728
+
+
+@dataclass(frozen=True)
+class SteamProfileInfo:
+    """Currently logged-in or last-logged-in local Steam profile details."""
+
+    steam_id64: Optional[int] = None
+    account_id: Optional[int] = None
+    account_name: Optional[str] = None
+    persona_name: Optional[str] = None
+    is_active: bool = False
+    source: str = "unknown"
+    last_login_timestamp: Optional[int] = None
+    steam_path: Optional[Path] = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "steam_id64": self.steam_id64,
+            "account_id": self.account_id,
+            "account_name": self.account_name,
+            "persona_name": self.persona_name,
+            "is_active": self.is_active,
+            "source": self.source,
+            "last_login_timestamp": self.last_login_timestamp,
+            "steam_path": str(self.steam_path) if self.steam_path else None,
+        }
+
+
+@dataclass(frozen=True)
+class DotaStatus:
+    """Local Dota 2 client status snapshot."""
+
+    is_running: bool
+    installed: bool
+    dota_path: Optional[Path] = None
+    executable_path: Optional[Path] = None
+    size_bytes: Optional[int] = None
+    client_version: Optional[str] = None
+    version_date: Optional[str] = None
+    version_time: Optional[str] = None
+    source_revision: Optional[str] = None
+    build_id: Optional[str] = None
+    steam_profile: Optional[SteamProfileInfo] = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "is_running": self.is_running,
+            "installed": self.installed,
+            "dota_path": str(self.dota_path) if self.dota_path else None,
+            "executable_path": str(self.executable_path) if self.executable_path else None,
+            "size_bytes": self.size_bytes,
+            "client_version": self.client_version,
+            "version_date": self.version_date,
+            "version_time": self.version_time,
+            "source_revision": self.source_revision,
+            "build_id": self.build_id,
+            "steam_profile": self.steam_profile.to_dict() if self.steam_profile else None,
+        }
+
+
+def _tokenize_vdf(text: str) -> list[str]:
+    """Tokenize Valve KeyValues (VDF/ACF) text into strings and brace tokens."""
+    tokens: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch in " \t\r\n":
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            nl = text.find("\n", i + 2)
+            if nl == -1:
+                break
+            i = nl + 1
+            continue
+        if ch in ("{", "}"):
+            tokens.append(ch)
+            i += 1
+            continue
+        if ch == '"':
+            i += 1
+            buf: list[str] = []
+            while i < n:
+                c = text[i]
+                if c == "\\" and i + 1 < n:
+                    nxt = text[i + 1]
+                    if nxt in ('"', "\\"):
+                        buf.append(nxt)
+                        i += 2
+                        continue
+                    if nxt == "n":
+                        buf.append("\n")
+                        i += 2
+                        continue
+                    if nxt == "t":
+                        buf.append("\t")
+                        i += 2
+                        continue
+                if c == '"':
+                    i += 1
+                    break
+                buf.append(c)
+                i += 1
+            tokens.append("".join(buf))
+            continue
+        # Unquoted token fallback
+        start = i
+        while i < n and text[i] not in ' \t\r\n{}"':
+            i += 1
+        tokens.append(text[start:i])
+    return tokens
+
+
+def _parse_vdf(text: str) -> dict[str, Any]:
+    """Parse Valve KeyValues (VDF/ACF) text into nested dicts with lowercase keys."""
+    tokens = _tokenize_vdf(text)
+    idx = 0
+    total = len(tokens)
+
+    def _parse_section() -> dict[str, Any]:
+        nonlocal idx
+        section: dict[str, Any] = {}
+        while idx < total:
+            key = tokens[idx]
+            if key == "}":
+                idx += 1
+                break
+            if key == "{":
+                idx += 1
+                continue
+            idx += 1
+            if idx >= total:
+                break
+            if tokens[idx] == "{":
+                idx += 1
+                section[key.lower()] = _parse_section()
+            else:
+                section[key.lower()] = tokens[idx]
+                idx += 1
+        return section
+
+    return _parse_section()
+
+
+def _parse_int(value: Any) -> Optional[int]:
+    if value is None:
+        return None
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_vdf_bool(value: Any) -> bool:
+    if value is None:
+        return False
+    return str(value).strip() == "1"
+
 
 @dataclass(frozen=True)
 class LaunchDotaResult:
@@ -45,13 +205,11 @@ class DotaGameFinder:
         return None
 
     @classmethod
-    def find_steam_library_folders(cls) -> list[Path]:
-        """Discover Steam library roots across supported platforms."""
+    def find_steam_roots(cls) -> list[Path]:
+        """Discover primary Steam installation roots across supported platforms."""
         primary_steam_paths: list[Path] = []
 
-        # 1. Platform-specific Steam root detection
         if sys.platform == "win32":
-            # Registry check
             try:
                 import winreg
 
@@ -69,7 +227,6 @@ class DotaGameFinder:
             except Exception:
                 pass
 
-            # Standard Windows directories
             standard_candidates = [
                 Path("C:/Program Files (x86)/Steam"),
                 Path("C:/Program Files/Steam"),
@@ -84,13 +241,11 @@ class DotaGameFinder:
                     primary_steam_paths.append(cand)
 
         elif sys.platform == "darwin":
-            # macOS default
             mac_path = Path.home() / "Library/Application Support/Steam"
             if mac_path.is_dir():
                 primary_steam_paths.append(mac_path)
 
         else:
-            # Linux (Standard, Flatpak, Snap)
             linux_candidates = [
                 Path.home() / ".local/share/Steam",
                 Path.home() / ".steam/steam",
@@ -102,7 +257,14 @@ class DotaGameFinder:
                 if cand.is_dir() and cand not in primary_steam_paths:
                     primary_steam_paths.append(cand)
 
-        # 2. Parse libraryfolders.vdf for extra libraries on all mounted drives
+        return primary_steam_paths
+
+    @classmethod
+    def find_steam_library_folders(cls) -> list[Path]:
+        """Discover Steam library roots across supported platforms."""
+        primary_steam_paths = cls.find_steam_roots()
+
+        # Parse libraryfolders.vdf for extra libraries on all mounted drives
         all_library_folders: list[Path] = list(primary_steam_paths)
 
         for steam_root in primary_steam_paths:
@@ -564,6 +726,348 @@ class DotaGameFinder:
             return False, msg
 
         return True, None
+
+    @classmethod
+    def read_app_manifest(cls, dota_path: Path, *, app_id: int = FAILOVER_DOTA_APP_ID) -> dict[str, str]:
+        """Read steamapps/appmanifest_<app_id>.acf relative to a Dota 2 install directory."""
+        manifest_path = dota_path.parent.parent / f"appmanifest_{int(app_id)}.acf"
+        if not manifest_path.is_file():
+            return {}
+        try:
+            data = _parse_vdf(manifest_path.read_text(encoding="utf-8", errors="ignore"))
+        except OSError:
+            return {}
+        app_state = data.get("appstate")
+        if not isinstance(app_state, dict):
+            return {}
+        return {k: v for k, v in app_state.items() if isinstance(v, str)}
+
+    @staticmethod
+    def get_directory_size_on_disk(
+        directory: Path,
+        *,
+        platform_name: Optional[str] = None,
+    ) -> int:
+        """
+        Compute actual allocated on-disk size (bytes) of all regular files under `directory`.
+        Skips symlinks to avoid loops and double-counting.
+        """
+        if not directory.is_dir():
+            return 0
+
+        plat = sys.platform if platform_name is None else platform_name
+        get_compressed = None
+        high_dword = None
+        if plat == "win32":
+            try:
+                import ctypes
+                from ctypes import wintypes
+
+                kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+                kernel32.GetCompressedFileSizeW.argtypes = [
+                    wintypes.LPCWSTR,
+                    ctypes.POINTER(wintypes.DWORD),
+                ]
+                kernel32.GetCompressedFileSizeW.restype = wintypes.DWORD
+                get_compressed = kernel32.GetCompressedFileSizeW
+                high_dword = wintypes.DWORD()
+                byref = ctypes.byref
+                get_last_error = ctypes.get_last_error
+            except Exception:
+                get_compressed = None
+
+        total_bytes = 0
+        stack = [str(directory)]
+        while stack:
+            current = stack.pop()
+            try:
+                with os.scandir(current) as entries:
+                    for entry in entries:
+                        try:
+                            if entry.is_symlink():
+                                continue
+                            if entry.is_dir(follow_symlinks=False):
+                                stack.append(entry.path)
+                                continue
+                            if not entry.is_file(follow_symlinks=False):
+                                continue
+                            st = entry.stat(follow_symlinks=False)
+                            if get_compressed is not None and high_dword is not None:
+                                lo = get_compressed(entry.path, byref(high_dword))
+                                if lo == 0xFFFFFFFF and get_last_error() != 0:
+                                    total_bytes += st.st_size
+                                else:
+                                    total_bytes += (high_dword.value << 32) | lo
+                            elif hasattr(st, "st_blocks") and st.st_blocks is not None:
+                                total_bytes += int(st.st_blocks) * 512
+                            else:
+                                total_bytes += st.st_size
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+
+        return total_bytes
+
+    @staticmethod
+    def parse_loginusers_vdf(vdf_path: Path) -> list[tuple[SteamProfileInfo, bool, bool]]:
+        """
+        Parse Steam's config/loginusers.vdf file.
+        Returns tuples of `(SteamProfileInfo, most_recent, auto_login)`.
+        """
+        if not vdf_path.is_file():
+            return []
+        try:
+            data = _parse_vdf(vdf_path.read_text(encoding="utf-8", errors="ignore"))
+        except OSError:
+            return []
+
+        users_block = data.get("users")
+        if not isinstance(users_block, dict):
+            return []
+
+        steam_root = vdf_path.parent.parent if vdf_path.parent.name.lower() == "config" else None
+        results: list[tuple[SteamProfileInfo, bool, bool]] = []
+        for raw_id, entry in users_block.items():
+            if not isinstance(entry, dict):
+                continue
+            steam_id64 = _parse_int(raw_id)
+            account_id = (
+                steam_id64 - STEAM64_OFFSET
+                if steam_id64 is not None and steam_id64 >= STEAM64_OFFSET
+                else None
+            )
+            account_name = entry.get("accountname")
+            persona_name = entry.get("personaname")
+            timestamp = _parse_int(entry.get("timestamp"))
+            most_recent = _parse_vdf_bool(entry.get("mostrecent"))
+            auto_login = _parse_vdf_bool(entry.get("autologin"))
+
+            profile = SteamProfileInfo(
+                steam_id64=steam_id64,
+                account_id=account_id,
+                account_name=str(account_name) if account_name else None,
+                persona_name=str(persona_name) if persona_name else None,
+                is_active=False,
+                source="loginusers_vdf",
+                last_login_timestamp=timestamp,
+                steam_path=steam_root,
+            )
+            results.append((profile, most_recent, auto_login))
+        return results
+
+    @classmethod
+    def _read_steam_session_state(
+        cls,
+        *,
+        platform_name: Optional[str] = None,
+    ) -> tuple[Optional[int], Optional[str], Optional[Path]]:
+        """
+        Read `(active_user_id, auto_login_user, steam_path)` from OS Steam session state:
+        - Windows: HKCU\\Software\\Valve\\Steam (ActiveProcess\\ActiveUser, AutoLoginUser, SteamPath)
+        - Linux/macOS: ~/.steam/registry.vdf
+        """
+        plat = sys.platform if platform_name is None else platform_name
+        active_user_id: Optional[int] = None
+        auto_login_user: Optional[str] = None
+        steam_path: Optional[Path] = None
+
+        if plat == "win32":
+            try:
+                import winreg
+
+                try:
+                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
+                        try:
+                            raw_path, _ = winreg.QueryValueEx(key, "SteamPath")
+                            if raw_path:
+                                p = Path(str(raw_path))
+                                if p.is_dir():
+                                    steam_path = p
+                        except OSError:
+                            pass
+                        try:
+                            raw_auto, _ = winreg.QueryValueEx(key, "AutoLoginUser")
+                            if raw_auto and str(raw_auto).strip():
+                                auto_login_user = str(raw_auto).strip()
+                        except OSError:
+                            pass
+                except OSError:
+                    pass
+
+                try:
+                    with winreg.OpenKey(
+                        winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam\ActiveProcess"
+                    ) as active_key:
+                        raw_active, _ = winreg.QueryValueEx(active_key, "ActiveUser")
+                        val = int(raw_active) & 0xFFFFFFFF
+                        if val > 0:
+                            active_user_id = val
+                except (OSError, TypeError, ValueError):
+                    pass
+            except Exception:
+                pass
+            return active_user_id, auto_login_user, steam_path
+
+        # Linux / macOS: ~/.steam/registry.vdf
+        registry_vdf = Path.home() / ".steam" / "registry.vdf"
+        if registry_vdf.is_file():
+            try:
+                data = _parse_vdf(registry_vdf.read_text(encoding="utf-8", errors="ignore"))
+                steam_node = (
+                    data.get("registry", {})
+                    .get("hkcu", {})
+                    .get("software", {})
+                    .get("valve", {})
+                    .get("steam", {})
+                )
+                if isinstance(steam_node, dict):
+                    raw_auto = steam_node.get("autologinuser")
+                    if isinstance(raw_auto, str) and raw_auto.strip():
+                        auto_login_user = raw_auto.strip()
+                    active_proc = steam_node.get("activeprocess")
+                    if isinstance(active_proc, dict):
+                        val = _parse_int(active_proc.get("activeuser"))
+                        if val is not None and (val & 0xFFFFFFFF) > 0:
+                            active_user_id = val & 0xFFFFFFFF
+            except OSError:
+                pass
+
+        return active_user_id, auto_login_user, steam_path
+
+    @classmethod
+    def get_steam_profile(
+        cls,
+        *,
+        steam_roots: Optional[Sequence[Path]] = None,
+        platform_name: Optional[str] = None,
+    ) -> Optional[SteamProfileInfo]:
+        """
+        Resolve the currently logged-in Steam profile, or the last profile logged in
+        before shutdown if Steam is currently closed or logged out.
+        """
+        active_user_id, auto_login_user, reg_steam_path = cls._read_steam_session_state(
+            platform_name=platform_name
+        )
+
+        candidate_roots: list[Path] = []
+        if steam_roots is not None:
+            candidate_roots = [Path(r) for r in steam_roots]
+        else:
+            if reg_steam_path is not None:
+                candidate_roots.append(reg_steam_path)
+            for root in cls.find_steam_roots():
+                if root not in candidate_roots:
+                    candidate_roots.append(root)
+
+        parsed_entries: list[tuple[SteamProfileInfo, bool, bool]] = []
+        resolved_steam_path: Optional[Path] = reg_steam_path
+        for root in candidate_roots:
+            vdf_file = root / "config" / "loginusers.vdf"
+            if not vdf_file.is_file():
+                continue
+            entries = cls.parse_loginusers_vdf(vdf_file)
+            if entries:
+                parsed_entries = entries
+                resolved_steam_path = root
+                break
+
+        # 1. Currently logged-in user (ActiveProcess\ActiveUser > 0)
+        if active_user_id is not None and active_user_id > 0:
+            for profile, _most_recent, _auto_login in parsed_entries:
+                if profile.account_id == active_user_id:
+                    return SteamProfileInfo(
+                        steam_id64=profile.steam_id64,
+                        account_id=profile.account_id,
+                        account_name=profile.account_name,
+                        persona_name=profile.persona_name,
+                        is_active=True,
+                        source="active_process",
+                        last_login_timestamp=profile.last_login_timestamp,
+                        steam_path=profile.steam_path or resolved_steam_path,
+                    )
+            return SteamProfileInfo(
+                steam_id64=STEAM64_OFFSET + active_user_id,
+                account_id=active_user_id,
+                account_name=auto_login_user,
+                persona_name=None,
+                is_active=True,
+                source="active_process",
+                last_login_timestamp=None,
+                steam_path=resolved_steam_path,
+            )
+
+        # 2. Last logged-in user before shutdown
+        if parsed_entries:
+            if auto_login_user:
+                target_name = auto_login_user.lower()
+                for profile, _most_recent, _auto_login in parsed_entries:
+                    if profile.account_name and profile.account_name.lower() == target_name:
+                        return profile
+
+            recent_matches = [e[0] for e in parsed_entries if e[1]]
+            if recent_matches:
+                return max(recent_matches, key=lambda p: p.last_login_timestamp or 0)
+
+            auto_matches = [e[0] for e in parsed_entries if e[2]]
+            if auto_matches:
+                return max(auto_matches, key=lambda p: p.last_login_timestamp or 0)
+
+            return max((e[0] for e in parsed_entries), key=lambda p: p.last_login_timestamp or 0)
+
+        if auto_login_user:
+            return SteamProfileInfo(
+                account_name=auto_login_user,
+                is_active=False,
+                source="auto_login_user",
+                steam_path=resolved_steam_path,
+            )
+
+        return None
+
+    @classmethod
+    def get_dota_status(
+        cls,
+        dota_path: Optional[Path] = None,
+        *,
+        platform_name: Optional[str] = None,
+    ) -> DotaStatus:
+        """Gather local Dota 2 running state, install path, on-disk size, version, and Steam profile."""
+        plat = sys.platform if platform_name is None else platform_name
+        is_running = cls.is_dota_running(platform_name=plat)
+        steam_profile = cls.get_steam_profile(platform_name=plat)
+
+        resolved_path = (
+            Path(dota_path).expanduser().resolve()
+            if dota_path is not None
+            else cls.find_installation()
+        )
+        if resolved_path is None or not resolved_path.is_dir():
+            return DotaStatus(
+                is_running=is_running,
+                installed=False,
+                dota_path=resolved_path,
+                steam_profile=steam_profile,
+            )
+
+        exe_path = cls.find_executable(resolved_path, platform_name=plat)
+        size_bytes = cls.get_directory_size_on_disk(resolved_path, platform_name=plat)
+        steam_inf = cls.read_steam_inf(resolved_path)
+        manifest = cls.read_app_manifest(resolved_path)
+
+        return DotaStatus(
+            is_running=is_running,
+            installed=True,
+            dota_path=resolved_path,
+            executable_path=exe_path,
+            size_bytes=size_bytes,
+            client_version=steam_inf.get("clientversion") or None,
+            version_date=steam_inf.get("versiondate") or None,
+            version_time=steam_inf.get("versiontime") or None,
+            source_revision=steam_inf.get("sourcerevision") or None,
+            build_id=manifest.get("buildid") or None,
+            steam_profile=steam_profile,
+        )
 
     @classmethod
     def copy_replay(cls, replay_file: Path, dota_path: Optional[Path] = None) -> Path:

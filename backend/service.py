@@ -53,7 +53,7 @@ from .failover import (
     StdlibFailoverHTTPServer,
     send_discord_webhook,
 )
-from .game_finder import DotaGameFinder, LaunchDotaResult
+from .game_finder import DotaGameFinder, DotaStatus, LaunchDotaResult, SteamProfileInfo
 from .log_watcher import DotaLogWatcher
 from .models import MatchDetails, PlayerMatchSummary, ReplaySource
 from .settings import AppConfigManager, ConfigEntry
@@ -325,6 +325,23 @@ class DotaCoreService:
     ) -> LaunchDotaResult:
         """Launch Dota 2 through Steam using a steam:// URI."""
         return DotaGameFinder.launch_dota_via_steam(extra_args=extra_args)
+
+    @capability(
+        "game.status",
+        name="Dota 2 Client Status",
+        domain="game",
+        description="Report local Dota 2 running state, install path, on-disk size, client version/build metadata, and active or last-logged-in Steam profile.",
+        runtime_note="Reads local process state, game files (steam.inf, appmanifest_570.acf), and Steam profile metadata (registry / loginusers.vdf).",
+    )
+    def get_dota_status(self, dota_path: Optional[Path] = None) -> DotaStatus:
+        """Collect local Dota 2 status including running state, size on disk, version, and Steam profile."""
+        resolved_dota = dota_path if dota_path is not None else self.dota_path
+        return DotaGameFinder.get_dota_status(resolved_dota)
+
+    @capability("game.status")
+    def get_steam_profile(self) -> Optional[SteamProfileInfo]:
+        """Return the currently logged-in or last-logged-in local Steam profile."""
+        return DotaGameFinder.get_steam_profile()
 
     @capability(
         "failover.sender",

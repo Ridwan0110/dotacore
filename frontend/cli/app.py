@@ -50,6 +50,7 @@ class CLIApp:
             "game.compatibility",
             "game.copy_replay",
             "game.launch",
+            "game.status",
             "watcher.engine",
             "watcher.events",
             "watcher.auto_accept",
