@@ -1024,6 +1024,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     dota_parser = subparsers.add_parser(
         "dota",
+        aliases=["game"],
         help="Dota 2 client utilities (launch, status)",
         description="Manage and inspect the local Dota 2 client.",
     )
@@ -1574,7 +1575,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
         parser.error(f"Unknown archive command: {archive_action}")
 
-    if getattr(args, "command", None) == "dota":
+    if getattr(args, "command", None) in ("dota", "game"):
         dota_action = getattr(args, "dota_command", None)
         if dota_action is None:
             dota_parser = _get_subparser(parser, "dota")
@@ -1667,6 +1668,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                     ui.print_info(f"Source rev:     {status.source_revision}")
                 if status.build_id:
                     ui.print_info(f"Steam build ID: {status.build_id}")
+                if status.update_status is not None:
+                    if status.update_status.needs_update:
+                        ui.print_warning(f"Update status:  {status.update_status.description}")
+                    else:
+                        ui.print_info(f"Update status:  {status.update_status.description}")
             else:
                 missing_detail = (
                     f" ({status.dota_path} not found)"
