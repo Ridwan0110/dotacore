@@ -1,6 +1,6 @@
 from pathlib import Path
 
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.7.0"
 OPENDOTA_BASE_URL = "https://api.opendota.com/api"
 STRATZ_GRAPHQL_URL = "https://api.stratz.com/graphql"
 DEFAULT_API_PROVIDER = "opendota"

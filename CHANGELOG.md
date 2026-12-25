@@ -1,3 +1,26 @@
+## Version: v0.7.0
+
+Release v0.7.0 reorganizes Dota 2 utilities under the `dota` subcommand, adds `dota status` with Steam profile inspection, introduces account switching for `dota launch` and `failover server`, and hardens failover startup checks, launch verification waits, and 60-second Discord progress notifications.
+
+## Added
+- `dota` CLI subcommand with `dota status` reporting installation details, disk usage, active Steam profile, source revision, build ID, and update status (feature)
+- Steam VDF parser, `loginusers.vdf` profile resolution, Steam session inspection, and `DotaUpdateStatus` (`StateFlags`) helpers in `backend/game_finder.py` exposed via the `game.status` capability (feature)
+- `failover.steam_id` configuration key and `DOTACORE_FAILOVER_STEAM_ID` environment variable, plus `--steam-id` flag on `dota launch` and `failover server` (feature)
+- `failover server` startup checks verifying Steam account, Dota 2 install, 5 GiB free disk threshold, and update `StateFlags`, with automatic Steam account switching on start (feature)
+- Retry and wait guards verifying Steam login and Dota 2 startup during failover triggers (feature)
+- 60-second delayed Discord progress alert when a failover launch remains in progress (feature)
+- Unit and CLI tests covering `dota status`, Steam ID verification and account switching, failover startup checks, startup auto-switch, progress alerts, and the `game` alias (improvement)
+- Command reference documentation in `docs/commands.md` (misc)
+
+## Changed
+- Moved `launch-dota` under the `dota launch` subcommand (improvement)
+- Raised `FAILOVER_STEAM_SHUTDOWN_TIMEOUT_SECONDS` to `30.0` seconds (improvement)
+- Bumped `APP_VERSION` to `0.7.0` (misc)
+- Updated `README.md`, `AGENTS.md`, `docs/VARIABLES.md`, and regenerated `docs/Backend Capabilities.md` and `docs/CLI Arguments.md (misc)
+
+## Removed
+- Standalone top-level `launch-dota` subcommand and legacy `--launch-dota` CLI flag (improvement)
+
 ## Version: v0.6.0
 
 Release v0.6.0 introduces the HMAC-authenticated outage failover system with an interactive setup wizard and Discord notifications, adds safe Dota 2 launching via the `launch-dota` subcommand with Steam URI and custom launch options support, and adds the `--version` (`-V`) CLI flag.
