@@ -28,7 +28,7 @@ from backend.failover import (
     FailoverTriggerEvent,
     build_trigger_discord_fields,
 )
-from backend.game_finder import DotaGameFinder, LaunchDotaResult
+from backend.game_finder import DotaGameFinder, LaunchDotaResult, normalize_steam_id
 from backend.service import DotaCoreService
 from backend.settings import AppConfigManager, ConfigError
 from backend.watch_tasks import FailoverHeartbeatTask, FailoverStandbyTask
@@ -106,8 +106,29 @@ class FailoverCLI:
         self,
         launch_mode: str,
         launch_extra_args: Optional[list[str]],
+        steam_id: Optional[str] = None,
     ):
         def _launch() -> LaunchDotaResult:
+            if steam_id:
+                check_res = self.service.ensure_steam_account(steam_id)
+                if not check_res.ok:
+                    self.ui.print_error(check_res.message)
+                    return LaunchDotaResult(ok=False, message=check_res.message)
+                self.ui.print_info(check_res.message)
+                if check_res.switched and launch_mode == "direct" and (
+                    check_res.steam_was_restarted or not self.service.is_steam_running()
+                ):
+                    target_steam_path = (
+                        check_res.matched_profile.steam_path
+                        if check_res.matched_profile is not None
+                        else None
+                    )
+                    ok_start, start_msg = self.service.start_steam(steam_path=target_steam_path)
+                    if ok_start:
+                        self.ui.print_info(start_msg)
+                    else:
+                        self.ui.print_warning(start_msg)
+
             if launch_mode == "steam_uri":
                 return self.service.launch_dota_via_steam(extra_args=launch_extra_args)
             return self.service.launch_dota(extra_args=launch_extra_args)
@@ -175,6 +196,7 @@ class FailoverCLI:
         port: Optional[int] = None,
         timeout_seconds: Optional[float] = None,
         launch_mode: Optional[str] = None,
+        steam_id: Optional[str] = None,
         discord_webhook: Optional[str] = None,
         dota_launch_options: Optional[str] = None,
         dry_run: bool = False,
@@ -206,6 +228,16 @@ class FailoverCLI:
                 if launch_mode is not None
                 else str(self.service.get_config("failover.launch_mode"))
             )
+            raw_steam_id = (
+                steam_id.strip()
+                if steam_id is not None
+                else str(self.service.get_config("failover.steam_id") or "").strip()
+            )
+            resolved_steam_id: Optional[str] = raw_steam_id or None
+            steam_id_label = "disabled"
+            if resolved_steam_id is not None:
+                acct_id, sid64 = normalize_steam_id(resolved_steam_id)
+                steam_id_label = f"{sid64} (account_id={acct_id})"
         except (ValueError, ConfigError) as exc:
             self.ui.print_error(str(exc))
             return 2
@@ -241,7 +273,11 @@ class FailoverCLI:
             launch_mode=resolved_launch_mode,
             bind_label=bind_label,
             dry_run=dry_run,
-            launch_fn=self._build_launch_action(resolved_launch_mode, launch_extra_args),
+            launch_fn=self._build_launch_action(
+                resolved_launch_mode,
+                launch_extra_args,
+                steam_id=resolved_steam_id,
+            ),
             notify_fn=self._build_discord_notifier(webhook_url),
             discord_webhook_configured=bool(webhook_url),
             on_info=self.ui.print_info,
@@ -265,6 +301,7 @@ class FailoverCLI:
         self.ui.print_section("Failover Server")
         self.ui.print_info(f"Listening on: http://{bind_label}")
         self.ui.print_info(f"Timeout: {resolved_timeout:g}s | Launch mode: {resolved_launch_mode}")
+        self.ui.print_info(f"Steam ID check: {steam_id_label}")
         self.ui.print_info(
             f"Discord alerts: {'configured' if webhook_url else 'not configured'}"
         )
@@ -649,6 +686,7 @@ class FailoverCLI:
                     ("failover.port", "TCP port (1-65535)"),
                     ("failover.launch_mode", "Launch mode (steam_uri/direct)"),
                     ("failover.timeout_seconds", "Outage timeout in seconds (5-120)"),
+                    ("failover.steam_id", "Expected Steam ID (32-bit or 64-bit, optional)"),
                 ):
                     if not self._prompt_config_setting(
                         key, label, input_fn=input_fn, updated=updated, skipped=skipped

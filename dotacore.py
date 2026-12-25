@@ -26,7 +26,7 @@ from backend.config import (
     FAILOVER_READY_MODES,
     SUPPORTED_API_PROVIDERS,
 )
-from backend.game_finder import DotaGameFinder
+from backend.game_finder import DotaGameFinder, normalize_steam_id
 from backend.service import DotaCoreService
 from frontend import TerminalUI, launch_ui, list_uis
 from frontend.cli.archives import ArchivesCLI
@@ -843,6 +843,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="How to launch Dota 2 on trigger (overrides failover.launch_mode; default: steam_uri)",
     )
     fo_server_parser.add_argument(
+        "--steam-id",
+        metavar="ID",
+        type=str,
+        default=None,
+        help="Expected Steam ID (32-bit account ID or 64-bit SteamID64; overrides failover.steam_id)",
+    )
+    fo_server_parser.add_argument(
         "--discord-webhook",
         metavar="URL",
         type=str,
@@ -1039,7 +1046,8 @@ def build_parser() -> argparse.ArgumentParser:
             "  python dotacore.py dota launch\n"
             "  python dotacore.py dota launch --launch-mode direct\n"
             "  python dotacore.py dota launch --launch-mode direct --dota-path \"D:/SteamLibrary/steamapps/common/dota 2 beta\"\n"
-            "  python dotacore.py dota launch --dota-launch-options \"-novid -condebug\""
+            "  python dotacore.py dota launch --dota-launch-options \"-novid -condebug\"\n"
+            "  python dotacore.py dota launch --steam-id 86745124"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -1062,6 +1070,13 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         default=None,
         help="Raw Dota 2 launch options string passed to the game (quote it, e.g. \"-novid -condebug\"; outer whitespace is trimmed)",
+    )
+    dota_launch_parser.add_argument(
+        "--steam-id",
+        metavar="ID",
+        type=str,
+        default=None,
+        help="Expected Steam ID (32-bit account ID or 64-bit SteamID64) to verify or switch to before launching",
     )
 
     dota_status_parser = dota_subparsers.add_parser(
@@ -1356,6 +1371,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 port=args.port,
                 timeout_seconds=args.timeout_seconds,
                 launch_mode=args.launch_mode,
+                steam_id=args.steam_id,
                 discord_webhook=args.discord_webhook,
                 dota_launch_options=args.dota_launch_options,
                 dry_run=args.dry_run,
@@ -1585,6 +1601,32 @@ def main(argv: Optional[List[str]] = None) -> int:
                 provider_name=selected_provider,
                 dota_path=selected_dota_path,
             )
+            if args.steam_id is not None:
+                raw_steam_id = args.steam_id.strip()
+                if not raw_steam_id:
+                    parser.error("--steam-id cannot be empty.")
+                try:
+                    normalize_steam_id(raw_steam_id)
+                except ValueError as exc:
+                    parser.error(str(exc))
+                check_res = service.ensure_steam_account(raw_steam_id)
+                if not check_res.ok:
+                    ui.print_error(check_res.message)
+                    return 1
+                ui.print_info(check_res.message)
+                if check_res.switched and args.launch_mode == "direct" and (
+                    check_res.steam_was_restarted or not service.is_steam_running()
+                ):
+                    target_steam_path = (
+                        check_res.matched_profile.steam_path
+                        if check_res.matched_profile is not None
+                        else None
+                    )
+                    ok_start, start_msg = service.start_steam(steam_path=target_steam_path)
+                    if ok_start:
+                        ui.print_info(start_msg)
+                    else:
+                        ui.print_warning(start_msg)
             if args.launch_mode == "steam_uri":
                 launch_res = service.launch_dota_via_steam(extra_args=launch_extra_args)
             else:
