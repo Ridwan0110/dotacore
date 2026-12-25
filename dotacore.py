@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from backend.config import (
+    APP_VERSION,
     ARCHIVE_INTERVAL_HOURS_DEFAULT,
     ARCHIVE_MATCH_LIMIT_DEFAULT,
     FAILOVER_LAUNCH_MODES,
@@ -49,6 +50,13 @@ def build_parser() -> argparse.ArgumentParser:
             "  python dotacore.py launch-dota"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "--version",
+        "-V",
+        action="version",
+        version=f"DotaCore {APP_VERSION}",
+        help="Show program's version number and exit",
     )
     parser.add_argument(
         "--ui",
