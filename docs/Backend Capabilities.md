@@ -21,6 +21,7 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `game.compatibility` | `game` | `stable` | `read_steam_inf`, `check_game_compatibility` | Yes |
 | `game.copy_replay` | `game` | `stable` | `copy_replay_to_game` | Yes |
 | `game.launch` | `game` | `stable` | `check_dota_launch_support`, `launch_dota`, `launch_dota_via_steam` | Yes |
+| `game.status` | `game` | `stable` | `get_dota_status`, `get_steam_profile` | No |
 | `failover.sender` | `failover` | `stable` | `create_failover_client`, `is_dota_running` | No |
 | `failover.standby` | `failover` | `stable` | `create_failover_state_machine`, `create_failover_server`, `send_discord_notification` | No |
 | `watcher.engine` | `watcher` | `stable` | `create_watch_engine` | No |
@@ -50,6 +51,7 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `game.compatibility` | `supported` |
 | `game.copy_replay` | `supported` |
 | `game.launch` | `supported` |
+| `game.status` | `supported` |
 | `failover.sender` | `supported` |
 | `failover.standby` | `supported` |
 | `watcher.engine` | `supported` |
@@ -185,6 +187,17 @@ Safely validate installation, OS executable permissions, and Linux display befor
   - `check_dota_launch_support(dota_path: Optional[Path] = None) -> tuple[bool, Optional[str], Optional[Path]]` — Check whether Dota 2 can be safely launched on this machine.
   - `launch_dota(dota_path: Optional[Path] = None, extra_args: Optional[list[str]] = None) -> LaunchDotaResult` — Validate safeguards and launch Dota 2 as a detached process.
   - `launch_dota_via_steam(extra_args: Optional[list[str]] = None) -> LaunchDotaResult` — Launch Dota 2 through Steam using a steam:// URI.
+
+#### `game.status` — Dota 2 Client Status
+
+Report local Dota 2 running state, install path, on-disk size, client version/build metadata, and active or last-logged-in Steam profile.
+
+- **Status:** `stable`
+- **Runtime condition:** Reads local process state, game files (steam.inf, appmanifest_570.acf), and Steam profile metadata (registry / loginusers.vdf).
+- **Runtime probe attached:** No
+- **Methods:**
+  - `get_dota_status(dota_path: Optional[Path] = None) -> DotaStatus` — Collect local Dota 2 status including running state, size on disk, version, and Steam profile.
+  - `get_steam_profile() -> Optional[SteamProfileInfo]` — Return the currently logged-in or last-logged-in local Steam profile.
 
 ### Domain: `failover`
 

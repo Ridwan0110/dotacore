@@ -81,7 +81,8 @@ dotacore/
 │   ├── test_downloader.py      # Decompression (zstd, bz2, gz, raw), downloads, headers
 │   ├── test_api.py             # OpenDota endpoints, player match queries, parse polling, errors
 │   ├── test_game_finder.py     # Steam library detection & version compatibility
-│   ├── test_launch_dota.py     # launch-dota subcommand, safeguards, steam_uri mode, and standalone --dota-path
+│   ├── test_launch_dota.py     # dota launch subcommand, safeguards, steam_uri mode, and standalone --dota-path
+│   ├── test_dota_status.py     # dota status subcommand, VDF parsing, on-disk size, Steam profile resolution
 │   ├── test_app.py             # CLI application flow integration tests (matches & profile search)
 │   ├── test_service.py         # DotaCoreService, WorkflowEngine, and backend independence checks
 │   ├── test_capabilities.py    # Capability metadata, runtime probes, frontend alignment, doc drift

@@ -55,7 +55,8 @@ python dotacore.py -m 9032315904 --expanded-scoreboard --download-replay
 Replay download options (used with `--download-replay`):
 - `-o / --output-dir <dir>`: save to a custom folder instead of Dota 2's `game/dota/replays/`.
 - `--dota-path <dir>`: top-level runtime override for the Dota 2 installation directory (no longer requires `--download-replay`).
-- `launch-dota` subcommand: launch Dota 2 either via Steam URI (`--launch-mode steam_uri`, default) or directly (`--launch-mode direct`, with executable/OS/display safeguards), reusing the existing failover launchers. Accepts `--dota-path <dir>` (direct mode) and `--dota-launch-options "<opts>"`.
+- `dota launch` subcommand: launch Dota 2 either via Steam URI (`--launch-mode steam_uri`, default) or directly (`--launch-mode direct`, with executable/OS/display safeguards), reusing the existing failover launchers. Accepts `--dota-path <dir>` (direct mode) and `--dota-launch-options "<opts>"`.
+- `dota status` subcommand: show whether Dota 2 is running, installation path, actual on-disk size, version/build metadata (`steam.inf` / `appmanifest_570.acf`), and the active or last-logged-in Steam profile. Accepts `--dota-path <dir>` and `--json`.
 - `--keep-archive`: keep the compressed archive alongside the `.dem` file.
 - `--no-decompress`: save the raw compressed archive without decompressing.
 - `--no-parse`: skip automatically requesting/waiting for an OpenDota parse job when replay coordinates are missing.

@@ -479,7 +479,17 @@ Guided macro that writes persistent failover settings to ~/.dotacore/config.yaml
 | `--role` | choice (`server`, `send`, `both`) | — | Which side of failover to configure (prompts if omitted) |
 | `--backend` | choice (`auto`, `keyring`, `vault`) | `auto` | Secret storage backend for failover_token and discord_webhook (default: auto) |
 
-### `dotacore.py launch-dota`
+### `dotacore.py dota`
+
+Manage and inspect the local Dota 2 client.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+
+#### `dotacore.py dota launch`
 
 Launch Dota 2 safely after checking display availability (Linux/Docker), executable existence, and OS permissions (for --launch-mode direct), or delegate launching to Steam via a steam:// URI.
 
@@ -495,10 +505,30 @@ Launch Dota 2 safely after checking display availability (Linux/Docker), executa
 **Examples**
 
 ```bash
-python dotacore.py launch-dota
-python dotacore.py launch-dota --launch-mode steam_uri
-python dotacore.py launch-dota --dota-path "D:/SteamLibrary/steamapps/common/dota 2 beta"
-python dotacore.py launch-dota --dota-launch-options "-novid -condebug"
+python dotacore.py dota launch
+python dotacore.py dota launch --launch-mode direct
+python dotacore.py dota launch --launch-mode direct --dota-path "D:/SteamLibrary/steamapps/common/dota 2 beta"
+python dotacore.py dota launch --dota-launch-options "-novid -condebug"
+```
+
+#### `dotacore.py dota status`
+
+Inspect local Dota 2 running state, install path, actual on-disk size, version/build metadata, and the currently logged-in (or last logged-in) Steam profile.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override |
+| `--json` | flag | `False` | Print output as machine-readable JSON |
+
+**Examples**
+
+```bash
+python dotacore.py dota status
+python dotacore.py dota status --json
+python dotacore.py dota status --dota-path "D:/SteamLibrary/steamapps/common/dota 2 beta"
 ```
 
 ## Examples
@@ -511,7 +541,8 @@ python dotacore.py -m https://www.dotabuff.com/matches/9032315904 --expanded-sco
 python dotacore.py -m 9032315904 --download-replay -o ./my_replays --keep-archive
 python dotacore.py -p 86745124 --limit 10 --offset 0
 python dotacore.py --watch --auto-accept-match
-python dotacore.py launch-dota
+python dotacore.py dota launch
+python dotacore.py dota status
 ```
 
 ## Exit Codes
