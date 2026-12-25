@@ -12,7 +12,14 @@ import time
 from typing import Any, Callable, Optional, Sequence, Tuple
 from urllib.parse import quote
 
-from .config import FAILOVER_DOTA_APP_ID, FAILOVER_STEAM_SHUTDOWN_TIMEOUT_SECONDS
+from .config import (
+    FAILOVER_DOTA_APP_ID,
+    FAILOVER_DOTA_LAUNCH_WAIT_SECONDS,
+    FAILOVER_MIN_FREE_DISK_BYTES,
+    FAILOVER_STEAM_LOGIN_MAX_ATTEMPTS,
+    FAILOVER_STEAM_LOGIN_WAIT_SECONDS,
+    FAILOVER_STEAM_SHUTDOWN_TIMEOUT_SECONDS,
+)
 
 STEAM64_OFFSET = 76561197960265728
 STEAM32_MAX = 0xFFFFFFFF
@@ -51,6 +58,7 @@ class SteamLoginUserEntry:
     most_recent: bool = False
     auto_login: bool = False
     remember_password: bool = False
+    wants_offline_mode: bool = False
     vdf_path: Optional[Path] = None
 
 
@@ -62,7 +70,46 @@ class SteamAccountSwitchResult:
     message: str
     switched: bool = False
     steam_was_restarted: bool = False
+    wants_offline_mode: bool = False
     matched_profile: Optional[SteamProfileInfo] = None
+
+
+@dataclass(frozen=True)
+class DotaUpdateStatus:
+    """Dota 2 update/installation state derived from appmanifest_570.acf StateFlags."""
+
+    state_flags: Optional[int]
+    ready: bool
+    needs_update: bool
+    description: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "state_flags": self.state_flags,
+            "ready": self.ready,
+            "needs_update": self.needs_update,
+            "description": self.description,
+        }
+
+
+@dataclass(frozen=True)
+class FailoverPreflightCheck:
+    """Single non-blocking startup check result for `failover server`."""
+
+    name: str
+    ok: bool
+    message: str
+
+
+@dataclass(frozen=True)
+class FailoverPreflightReport:
+    """Aggregated startup pre-flight checks for `failover server`."""
+
+    checks: tuple[FailoverPreflightCheck, ...]
+
+    @property
+    def warnings(self) -> list[str]:
+        return [c.message for c in self.checks if not c.ok]
 
 
 @dataclass(frozen=True)
@@ -106,6 +153,7 @@ class DotaStatus:
     source_revision: Optional[str] = None
     build_id: Optional[str] = None
     steam_profile: Optional[SteamProfileInfo] = None
+    update_status: Optional[DotaUpdateStatus] = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -120,6 +168,7 @@ class DotaStatus:
             "source_revision": self.source_revision,
             "build_id": self.build_id,
             "steam_profile": self.steam_profile.to_dict() if self.steam_profile else None,
+            "update_status": self.update_status.to_dict() if self.update_status else None,
         }
 
 
@@ -231,6 +280,7 @@ class LaunchDotaResult:
     message: str
     executable: Optional[Path] = None
     pid: Optional[int] = None
+    warnings: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -238,6 +288,7 @@ class LaunchDotaResult:
             "message": self.message,
             "executable": str(self.executable) if self.executable else None,
             "pid": self.pid,
+            "warnings": list(self.warnings),
         }
 
 
@@ -892,6 +943,7 @@ class DotaGameFinder:
             most_recent = _parse_vdf_bool(entry.get("mostrecent"))
             auto_login = _parse_vdf_bool(entry.get("autologin"))
             remember_password = _parse_vdf_bool(entry.get("rememberpassword"))
+            wants_offline_mode = _parse_vdf_bool(entry.get("wantsofflinemode"))
 
             profile = SteamProfileInfo(
                 steam_id64=steam_id64,
@@ -909,6 +961,7 @@ class DotaGameFinder:
                     most_recent=most_recent,
                     auto_login=auto_login,
                     remember_password=remember_password,
+                    wants_offline_mode=wants_offline_mode,
                     vdf_path=vdf_path,
                 )
             )
@@ -1179,21 +1232,25 @@ class DotaGameFinder:
 
         if current_profile is not None:
             if steam_running and current_profile.is_active and _matches(current_profile):
+                matched_entry = cls._safe_lookup_entry(current_profile.steam_id64, find_entry_fn, steam_roots, plat)
                 return SteamAccountSwitchResult(
                     ok=True,
                     message=(
                         f"Active Steam account matches configured ID {target_steam_id64} "
                         f"(account_id={target_account_id})."
                     ),
+                    wants_offline_mode=bool(matched_entry and matched_entry.wants_offline_mode),
                     matched_profile=current_profile,
                 )
             if not steam_running and _matches(current_profile):
+                matched_entry = cls._safe_lookup_entry(current_profile.steam_id64, find_entry_fn, steam_roots, plat)
                 return SteamAccountSwitchResult(
                     ok=True,
                     message=(
                         f"Last logged-in Steam account matches configured ID {target_steam_id64} "
                         f"(account_id={target_account_id})."
                     ),
+                    wants_offline_mode=bool(matched_entry and matched_entry.wants_offline_mode),
                     matched_profile=current_profile,
                 )
 
@@ -1276,8 +1333,355 @@ class DotaGameFinder:
             ),
             switched=True,
             steam_was_restarted=restarted,
+            wants_offline_mode=entry.wants_offline_mode,
             matched_profile=entry.profile,
         )
+
+    @classmethod
+    def _safe_lookup_entry(
+        cls,
+        steam_id64: Optional[int],
+        find_entry_fn: Optional[Callable[[int], Optional[SteamLoginUserEntry]]],
+        steam_roots: Optional[Sequence[Path]],
+        plat: str,
+    ) -> Optional[SteamLoginUserEntry]:
+        if steam_id64 is None:
+            return None
+        try:
+            if find_entry_fn is not None:
+                return find_entry_fn(steam_id64)
+            return cls.find_loginuser_entry(steam_id64, steam_roots=steam_roots, platform_name=plat)
+        except Exception:
+            return None
+
+    @classmethod
+    def get_dota_update_status(
+        cls,
+        dota_path: Optional[Path] = None,
+        *,
+        manifest: Optional[dict[str, str]] = None,
+    ) -> DotaUpdateStatus:
+        """Inspect appmanifest_570.acf StateFlags to detect pending or active Dota 2 updates."""
+        if manifest is None:
+            resolved = Path(dota_path).expanduser().resolve() if dota_path else cls.find_installation()
+            if resolved is None:
+                return DotaUpdateStatus(
+                    state_flags=None,
+                    ready=False,
+                    needs_update=False,
+                    description="Dota 2 installation not found (cannot check update StateFlags).",
+                )
+            manifest = cls.read_app_manifest(resolved)
+
+        flags_raw = manifest.get("stateflags")
+        flags = _parse_int(flags_raw)
+        if flags is None:
+            return DotaUpdateStatus(
+                state_flags=None,
+                ready=True,
+                needs_update=False,
+                description="No StateFlags found in appmanifest_570.acf.",
+            )
+
+        flag_labels = (
+            (16, "files missing"),
+            (32, "files corrupt"),
+            (2, "update required"),
+            (256, "update started"),
+            (512, "update paused"),
+            (1024, "update running"),
+            (64, "staging"),
+            (128, "committing"),
+            (131072, "validating"),
+        )
+        active_reasons = [label for bit, label in flag_labels if flags & bit]
+        if active_reasons:
+            return DotaUpdateStatus(
+                state_flags=flags,
+                ready=False,
+                needs_update=True,
+                description=f"Dota 2 update/repair detected (StateFlags={flags}: {', '.join(active_reasons)}).",
+            )
+        if flags == 4:
+            return DotaUpdateStatus(
+                state_flags=flags,
+                ready=True,
+                needs_update=False,
+                description="Dota 2 is up to date and ready (StateFlags=4).",
+            )
+        return DotaUpdateStatus(
+            state_flags=flags,
+            ready=False,
+            needs_update=True,
+            description=f"Dota 2 manifest StateFlags={flags} (not fully ready; expected 4).",
+        )
+
+    @classmethod
+    def wait_for_steam_login(
+        cls,
+        target_steam_id: int | str,
+        *,
+        steam_path: Optional[Path] = None,
+        timeout_seconds: float = FAILOVER_STEAM_LOGIN_WAIT_SECONDS,
+        max_attempts: int = FAILOVER_STEAM_LOGIN_MAX_ATTEMPTS,
+        poll_interval: float = 1.0,
+        platform_name: Optional[str] = None,
+        is_steam_running_fn: Optional[Callable[[], bool]] = None,
+        start_steam_fn: Optional[Callable[[], tuple[bool, str]]] = None,
+        get_profile_fn: Optional[Callable[[], Optional[SteamProfileInfo]]] = None,
+        clock: Callable[[], float] = time.monotonic,
+        sleep_fn: Callable[[float], None] = time.sleep,
+    ) -> tuple[bool, str]:
+        """
+        Ensure Steam is started and logged into `target_steam_id` (ActiveUser match).
+        Uses `timeout_seconds` per attempt for `max_attempts` attempts.
+        """
+        target_account_id, target_steam_id64 = normalize_steam_id(target_steam_id)
+        plat = sys.platform if platform_name is None else platform_name
+        check_running = is_steam_running_fn or (lambda: cls.is_steam_running(platform_name=plat))
+        do_start = start_steam_fn or (
+            lambda: cls.start_steam(steam_path=steam_path, platform_name=plat)
+        )
+        fetch_profile = get_profile_fn or (lambda: cls.get_steam_profile(platform_name=plat))
+
+        last_reason = "Steam did not report an active matching user."
+        for attempt in range(1, max(1, int(max_attempts)) + 1):
+            if not check_running():
+                ok_start, start_msg = do_start()
+                if not ok_start:
+                    last_reason = start_msg
+                    continue
+
+            deadline = clock() + max(0.1, float(timeout_seconds))
+            while clock() < deadline:
+                if check_running():
+                    profile = fetch_profile()
+                    if profile is not None and profile.is_active and (
+                        profile.steam_id64 == target_steam_id64
+                        or profile.account_id == target_account_id
+                    ):
+                        return (
+                            True,
+                            f"Steam is logged in as {target_steam_id64} (account_id={target_account_id}) "
+                            f"[attempt {attempt}/{max_attempts}].",
+                        )
+                    if profile is not None and profile.is_active:
+                        last_reason = (
+                            f"Steam logged into wrong account {profile.steam_id64 or profile.account_id} "
+                            f"instead of {target_steam_id64}."
+                        )
+                sleep_fn(max(0.05, float(poll_interval)))
+
+        return (
+            False,
+            f"Steam failed to log into account {target_steam_id64} after {max_attempts} attempt(s) "
+            f"({timeout_seconds:g}s each). Last status: {last_reason}",
+        )
+
+    @classmethod
+    def wait_for_dota_running(
+        cls,
+        *,
+        timeout_seconds: float = FAILOVER_DOTA_LAUNCH_WAIT_SECONDS,
+        poll_interval: float = 1.0,
+        platform_name: Optional[str] = None,
+        is_dota_running_fn: Optional[Callable[[], bool]] = None,
+        clock: Callable[[], float] = time.monotonic,
+        sleep_fn: Callable[[float], None] = time.sleep,
+    ) -> bool:
+        """Poll until dota2 process is detected or `timeout_seconds` elapses."""
+        plat = sys.platform if platform_name is None else platform_name
+        check_running = is_dota_running_fn or (lambda: cls.is_dota_running(platform_name=plat))
+        deadline = clock() + max(0.1, float(timeout_seconds))
+        while True:
+            if check_running():
+                return True
+            if clock() >= deadline:
+                return False
+            sleep_fn(max(0.05, float(poll_interval)))
+
+    @classmethod
+    def run_failover_preflight(
+        cls,
+        *,
+        steam_id: Optional[str] = None,
+        launch_mode: str = "steam_uri",
+        extra_args: Optional[Sequence[str]] = None,
+        dota_path: Optional[Path] = None,
+        min_free_disk_bytes: int = FAILOVER_MIN_FREE_DISK_BYTES,
+        platform_name: Optional[str] = None,
+    ) -> FailoverPreflightReport:
+        """Run non-blocking startup diagnostics for `failover server`."""
+        plat = sys.platform if platform_name is None else platform_name
+        checks: list[FailoverPreflightCheck] = []
+
+        # 1. steam_uri + --dota-launch-options warning
+        if launch_mode == "steam_uri" and extra_args:
+            checks.append(
+                FailoverPreflightCheck(
+                    name="launch_options",
+                    ok=False,
+                    message=(
+                        "steam_uri mode with --dota-launch-options uses steam://run/570//... "
+                        "which triggers a Steam 'Confirm Launch Parameters' popup that can block unattended launch."
+                    ),
+                )
+            )
+        else:
+            checks.append(
+                FailoverPreflightCheck(
+                    name="launch_options",
+                    ok=True,
+                    message="Launch mode/options combination has no known modal blocker.",
+                )
+            )
+
+        # 2. Dota 2 installation + disk space + StateFlags
+        resolved_dota = (
+            Path(dota_path).expanduser().resolve()
+            if dota_path is not None
+            else cls.find_installation()
+        )
+        if resolved_dota is None or not resolved_dota.is_dir():
+            checks.append(
+                FailoverPreflightCheck(
+                    name="dota_install",
+                    ok=False,
+                    message="Dota 2 installation directory could not be found.",
+                )
+            )
+        else:
+            checks.append(
+                FailoverPreflightCheck(
+                    name="dota_install",
+                    ok=True,
+                    message=f"Dota 2 found at {resolved_dota}",
+                )
+            )
+            upd = cls.get_dota_update_status(resolved_dota)
+            checks.append(
+                FailoverPreflightCheck(
+                    name="dota_update",
+                    ok=not upd.needs_update,
+                    message=upd.description,
+                )
+            )
+            try:
+                free_bytes = shutil.disk_usage(resolved_dota).free
+                free_gb = free_bytes / (1024 ** 3)
+                if free_bytes < min_free_disk_bytes:
+                    checks.append(
+                        FailoverPreflightCheck(
+                            name="disk_space",
+                            ok=False,
+                            message=f"Low free disk space on Dota 2 drive: {free_gb:.1f} GiB free.",
+                        )
+                    )
+                else:
+                    checks.append(
+                        FailoverPreflightCheck(
+                            name="disk_space",
+                            ok=True,
+                            message=f"Disk space OK: {free_gb:.1f} GiB free.",
+                        )
+                    )
+            except OSError:
+                pass
+
+        # 3. Steam running + profile + RememberPassword + WantsOfflineMode
+        steam_running = cls.is_steam_running(platform_name=plat)
+        checks.append(
+            FailoverPreflightCheck(
+                name="steam_running",
+                ok=steam_running,
+                message=(
+                    "Steam client is currently running."
+                    if steam_running
+                    else "Steam client is currently stopped (will be started on failover)."
+                ),
+            )
+        )
+
+        profile = cls.get_steam_profile(platform_name=plat)
+        if steam_id:
+            try:
+                target_acct, target_sid64 = normalize_steam_id(steam_id)
+                matches = bool(
+                    profile
+                    and (profile.steam_id64 == target_sid64 or profile.account_id == target_acct)
+                )
+                entry = cls.find_loginuser_entry(target_sid64, platform_name=plat)
+                if matches and (not steam_running or (profile and profile.is_active)):
+                    checks.append(
+                        FailoverPreflightCheck(
+                            name="steam_account",
+                            ok=True,
+                            message=f"Steam account matches configured ID {target_sid64}.",
+                        )
+                    )
+                elif entry is not None and entry.remember_password:
+                    checks.append(
+                        FailoverPreflightCheck(
+                            name="steam_account",
+                            ok=True,
+                            message=(
+                                f"Steam account differs from {target_sid64}, "
+                                f"but auto-switch is ready (RememberPassword=1)."
+                            ),
+                        )
+                    )
+                elif entry is not None:
+                    checks.append(
+                        FailoverPreflightCheck(
+                            name="steam_account",
+                            ok=False,
+                            message=(
+                                f"Configured Steam ID {target_sid64} has RememberPassword=0; "
+                                "failover launch would be cancelled on mismatch."
+                            ),
+                        )
+                    )
+                else:
+                    checks.append(
+                        FailoverPreflightCheck(
+                            name="steam_account",
+                            ok=False,
+                            message=(
+                                f"Configured Steam ID {target_sid64} not found in loginusers.vdf; "
+                                "failover launch would be cancelled."
+                            ),
+                        )
+                    )
+                if entry is not None and entry.wants_offline_mode:
+                    checks.append(
+                        FailoverPreflightCheck(
+                            name="steam_offline_mode",
+                            ok=False,
+                            message=(
+                                f"Steam account {target_sid64} has WantsOfflineMode=1; "
+                                "failover will only launch Steam (not Dota 2)."
+                            ),
+                        )
+                    )
+            except ValueError as exc:
+                checks.append(
+                    FailoverPreflightCheck(name="steam_account", ok=False, message=str(exc))
+                )
+        elif profile is not None and profile.steam_id64 is not None:
+            entry = cls.find_loginuser_entry(profile.steam_id64, platform_name=plat)
+            if entry is not None and entry.wants_offline_mode:
+                checks.append(
+                    FailoverPreflightCheck(
+                        name="steam_offline_mode",
+                        ok=False,
+                        message=(
+                            f"Steam account {profile.steam_id64} has WantsOfflineMode=1; "
+                            "failover will only launch Steam (not Dota 2)."
+                        ),
+                    )
+                )
+
+        return FailoverPreflightReport(checks=tuple(checks))
 
     @classmethod
     def start_steam(
@@ -1513,6 +1917,7 @@ class DotaGameFinder:
         size_bytes = cls.get_directory_size_on_disk(resolved_path, platform_name=plat)
         steam_inf = cls.read_steam_inf(resolved_path)
         manifest = cls.read_app_manifest(resolved_path)
+        update_status = cls.get_dota_update_status(manifest=manifest)
 
         return DotaStatus(
             is_running=is_running,
@@ -1526,6 +1931,7 @@ class DotaGameFinder:
             source_revision=steam_inf.get("sourcerevision") or None,
             build_id=manifest.get("buildid") or None,
             steam_profile=steam_profile,
+            update_status=update_status,
         )
 
     @classmethod

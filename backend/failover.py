@@ -28,6 +28,7 @@ from .config import (
     FAILOVER_MAX_BODY_BYTES,
     FAILOVER_MAX_CLOCK_SKEW_SECONDS,
     FAILOVER_NONCE_CACHE_SIZE,
+    FAILOVER_PROGRESS_NOTIFY_DELAY_SECONDS,
     FAILOVER_REQUEST_TIMEOUT_SECONDS,
     FAILOVER_SERVER_SOCKET_TIMEOUT_SECONDS,
     FAILOVER_TIMEOUT_SECONDS,
@@ -105,6 +106,7 @@ class FailoverTriggerEvent:
     skipped_already_running: bool
     launch_message: str
     triggered_at: str
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -334,6 +336,9 @@ def build_trigger_discord_fields(event: FailoverTriggerEvent) -> list[dict[str, 
         fields.append({"name": "Mode", "value": "DRY RUN (no launch)", "inline": True})
     if event.launch_message:
         fields.append({"name": "Outcome", "value": event.launch_message[:1024], "inline": False})
+    if event.warnings:
+        joined = "\n".join(f"- {w}" for w in event.warnings)
+        fields.append({"name": "Warnings", "value": joined[:1024], "inline": False})
     return fields
 
 
@@ -359,6 +364,8 @@ class FailoverStandbyStateMachine:
         is_running_fn: Optional[Callable[[], bool]] = None,
         launch_fn: Optional[Callable[[], LaunchDotaResult]] = None,
         notify_fn: Optional[Callable[[FailoverTriggerEvent], None]] = None,
+        progress_notify_fn: Optional[Callable[[FailoverTriggerEvent], None]] = None,
+        progress_notify_delay_seconds: float = FAILOVER_PROGRESS_NOTIFY_DELAY_SECONDS,
         discord_webhook_configured: bool = False,
         on_info: Optional[Callable[[str], None]] = None,
         on_warning: Optional[Callable[[str], None]] = None,
@@ -379,6 +386,8 @@ class FailoverStandbyStateMachine:
             lambda: LaunchDotaResult(ok=False, message="No launch handler configured.")
         )
         self._notify_fn = notify_fn
+        self._progress_notify_fn = progress_notify_fn
+        self.progress_notify_delay_seconds = float(progress_notify_delay_seconds)
         self._on_info = on_info
         self._on_warning = on_warning
         self._on_triggered = on_triggered
@@ -559,6 +568,7 @@ class FailoverStandbyStateMachine:
             self._emit_warning(f"Failed checking if Dota 2 is already running: {exc}")
 
         launched = False
+        warnings: tuple[str, ...] = ()
         if already_running:
             launch_message = "Dota 2 is already running on backup machine; skipped duplicate launch."
             self._emit_info(launch_message)
@@ -569,9 +579,44 @@ class FailoverStandbyStateMachine:
             )
             self._emit_warning(launch_message)
         else:
-            res = self._launch_fn()
+            done_flag = threading.Event()
+            progress_timer: Optional[threading.Timer] = None
+            if self._progress_notify_fn is not None and self.progress_notify_delay_seconds > 0:
+                progress_event = FailoverTriggerEvent(
+                    sender_id=sender_id,
+                    ready_mode=ready_mode,
+                    launch_mode=self.launch_mode,
+                    lobby_id=lobby_id,
+                    timeout_seconds=self.timeout_seconds,
+                    dry_run=self.dry_run,
+                    launched=False,
+                    skipped_already_running=False,
+                    launch_message="Power outage detected; launching Dota 2 is still in progress...",
+                    triggered_at=triggered_at,
+                )
+
+                def _emit_progress() -> None:
+                    if done_flag.is_set():
+                        return
+                    try:
+                        self._progress_notify_fn(progress_event)
+                    except Exception as exc:
+                        self._emit_warning(f"Progress notification callback failed: {exc}")
+
+                progress_timer = threading.Timer(self.progress_notify_delay_seconds, _emit_progress)
+                progress_timer.daemon = True
+                progress_timer.start()
+
+            try:
+                res = self._launch_fn()
+            finally:
+                done_flag.set()
+                if progress_timer is not None:
+                    progress_timer.cancel()
+
             launched = res.ok
             launch_message = res.message
+            warnings = tuple(getattr(res, "warnings", ()) or ())
             if res.ok:
                 self._emit_info(launch_message)
             else:
@@ -591,6 +636,7 @@ class FailoverStandbyStateMachine:
             skipped_already_running=already_running,
             launch_message=launch_message,
             triggered_at=triggered_at,
+            warnings=warnings,
         )
 
         if self._on_triggered is not None:

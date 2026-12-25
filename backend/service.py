@@ -35,8 +35,13 @@ from .config import (
     FAILOVER_DEFAULT_HOST,
     FAILOVER_DEFAULT_LAUNCH_MODE,
     FAILOVER_DEFAULT_PORT,
+    FAILOVER_DOTA_LAUNCH_WAIT_SECONDS,
+    FAILOVER_PROGRESS_NOTIFY_DELAY_SECONDS,
     FAILOVER_REQUEST_TIMEOUT_SECONDS,
     FAILOVER_SERVER_SOCKET_TIMEOUT_SECONDS,
+    FAILOVER_STEAM_LOGIN_MAX_ATTEMPTS,
+    FAILOVER_STEAM_LOGIN_WAIT_SECONDS,
+    FAILOVER_STEAM_SHUTDOWN_TIMEOUT_SECONDS,
     FAILOVER_TIMEOUT_SECONDS,
     WATCH_IDLE_SLEEP_CAP_SECONDS,
 )
@@ -56,8 +61,11 @@ from .failover import (
 from .game_finder import (
     DotaGameFinder,
     DotaStatus,
+    DotaUpdateStatus,
+    FailoverPreflightReport,
     LaunchDotaResult,
     SteamAccountSwitchResult,
+    SteamLoginUserEntry,
     SteamProfileInfo,
 )
 from .log_watcher import DotaLogWatcher
@@ -359,12 +367,70 @@ class DotaCoreService:
         self,
         target_steam_id: int | str,
         *,
-        shutdown_timeout: float = 20.0,
+        shutdown_timeout: float = FAILOVER_STEAM_SHUTDOWN_TIMEOUT_SECONDS,
     ) -> SteamAccountSwitchResult:
         """Verify local Steam account matches target ID (32-bit or 64-bit), switching when RememberPassword=1."""
         return DotaGameFinder.ensure_steam_account(
             target_steam_id,
             shutdown_timeout=shutdown_timeout,
+        )
+
+    @capability("game.status")
+    def find_loginuser_entry(
+        self,
+        steam_id: int | str,
+    ) -> Optional[SteamLoginUserEntry]:
+        """Look up a specific 32-bit or 64-bit Steam ID in local loginusers.vdf files."""
+        return DotaGameFinder.find_loginuser_entry(steam_id)
+
+    @capability("game.status")
+    def get_dota_update_status(self, dota_path: Optional[Path] = None) -> DotaUpdateStatus:
+        """Inspect appmanifest_570.acf StateFlags for pending or active Dota 2 updates."""
+        resolved_dota = dota_path if dota_path is not None else self.dota_path
+        return DotaGameFinder.get_dota_update_status(resolved_dota)
+
+    @capability("game.status")
+    def wait_for_steam_login(
+        self,
+        target_steam_id: int | str,
+        *,
+        steam_path: Optional[Path] = None,
+        timeout_seconds: float = FAILOVER_STEAM_LOGIN_WAIT_SECONDS,
+        max_attempts: int = FAILOVER_STEAM_LOGIN_MAX_ATTEMPTS,
+    ) -> tuple[bool, str]:
+        """Wait for Steam to launch and log into `target_steam_id` (ActiveUser match)."""
+        return DotaGameFinder.wait_for_steam_login(
+            target_steam_id,
+            steam_path=steam_path,
+            timeout_seconds=timeout_seconds,
+            max_attempts=max_attempts,
+        )
+
+    @capability("game.status")
+    def wait_for_dota_running(
+        self,
+        *,
+        timeout_seconds: float = FAILOVER_DOTA_LAUNCH_WAIT_SECONDS,
+    ) -> bool:
+        """Poll until the local Dota 2 process is detected or `timeout_seconds` elapses."""
+        return DotaGameFinder.wait_for_dota_running(timeout_seconds=timeout_seconds)
+
+    @capability("failover.standby")
+    def run_failover_preflight(
+        self,
+        *,
+        steam_id: Optional[str] = None,
+        launch_mode: str = FAILOVER_DEFAULT_LAUNCH_MODE,
+        extra_args: Optional[list[str]] = None,
+        dota_path: Optional[Path] = None,
+    ) -> FailoverPreflightReport:
+        """Run non-blocking startup diagnostics for `failover server`."""
+        resolved_dota = dota_path if dota_path is not None else self.dota_path
+        return DotaGameFinder.run_failover_preflight(
+            steam_id=steam_id,
+            launch_mode=launch_mode,
+            extra_args=extra_args,
+            dota_path=resolved_dota,
         )
 
     @capability("game.status")
@@ -411,6 +477,8 @@ class DotaCoreService:
         is_running_fn: Optional[Callable[[], bool]] = None,
         launch_fn: Optional[Callable[[], LaunchDotaResult]] = None,
         notify_fn: Optional[Callable[[FailoverTriggerEvent], None]] = None,
+        progress_notify_fn: Optional[Callable[[FailoverTriggerEvent], None]] = None,
+        progress_notify_delay_seconds: float = FAILOVER_PROGRESS_NOTIFY_DELAY_SECONDS,
         discord_webhook_configured: bool = False,
         on_info: Optional[Callable[[str], None]] = None,
         on_warning: Optional[Callable[[str], None]] = None,
@@ -426,6 +494,8 @@ class DotaCoreService:
             is_running_fn=is_running_fn or self.is_dota_running,
             launch_fn=launch_fn,
             notify_fn=notify_fn,
+            progress_notify_fn=progress_notify_fn,
+            progress_notify_delay_seconds=progress_notify_delay_seconds,
             discord_webhook_configured=discord_webhook_configured,
             on_info=on_info,
             on_warning=on_warning,

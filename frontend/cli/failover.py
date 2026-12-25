@@ -13,10 +13,15 @@ import threading
 from typing import Callable, Optional
 
 from backend.config import (
+    FAILOVER_DOTA_LAUNCH_MAX_ATTEMPTS,
+    FAILOVER_DOTA_LAUNCH_WAIT_SECONDS,
     FAILOVER_MAX_INTERVAL_SECONDS,
     FAILOVER_MAX_TIMEOUT_SECONDS,
     FAILOVER_MIN_INTERVAL_SECONDS,
     FAILOVER_MIN_TIMEOUT_SECONDS,
+    FAILOVER_PROGRESS_NOTIFY_DELAY_SECONDS,
+    FAILOVER_STEAM_LOGIN_MAX_ATTEMPTS,
+    FAILOVER_STEAM_LOGIN_WAIT_SECONDS,
 )
 from backend.credentials import CredentialManager, validate_secret_value
 from backend.exceptions import (
@@ -109,29 +114,156 @@ class FailoverCLI:
         steam_id: Optional[str] = None,
     ):
         def _launch() -> LaunchDotaResult:
+            warnings: list[str] = []
+
+            # 1. Warn (do not refuse) when steam_uri receives extra launch options.
+            if launch_mode == "steam_uri" and launch_extra_args:
+                msg = (
+                    "steam_uri mode with --dota-launch-options triggers Steam's "
+                    "'Confirm Launch Parameters' popup, which can block unattended launch."
+                )
+                warnings.append(msg)
+                self.ui.print_warning(msg)
+
+            # 2. Check Dota 2 update StateFlags and include in warnings if pending/active.
+            update_status = self.service.get_dota_update_status()
+            if update_status.needs_update:
+                warnings.append(update_status.description)
+                self.ui.print_warning(update_status.description)
+
+            # 3. Verify/switch Steam account, guard Offline Mode, and wait for login.
+            target_steam_path: Optional[Path] = None
             if steam_id:
                 check_res = self.service.ensure_steam_account(steam_id)
                 if not check_res.ok:
                     self.ui.print_error(check_res.message)
-                    return LaunchDotaResult(ok=False, message=check_res.message)
-                self.ui.print_info(check_res.message)
-                if check_res.switched and launch_mode == "direct" and (
-                    check_res.steam_was_restarted or not self.service.is_steam_running()
-                ):
-                    target_steam_path = (
-                        check_res.matched_profile.steam_path
-                        if check_res.matched_profile is not None
-                        else None
+                    return LaunchDotaResult(
+                        ok=False,
+                        message=check_res.message,
+                        warnings=tuple(warnings),
                     )
-                    ok_start, start_msg = self.service.start_steam(steam_path=target_steam_path)
-                    if ok_start:
-                        self.ui.print_info(start_msg)
-                    else:
-                        self.ui.print_warning(start_msg)
+                self.ui.print_info(check_res.message)
+                target_steam_path = (
+                    check_res.matched_profile.steam_path
+                    if check_res.matched_profile is not None
+                    else None
+                )
+                if check_res.wants_offline_mode:
+                    offline_msg = (
+                        f"Steam account {steam_id} has WantsOfflineMode=1; "
+                        "starting Steam only and skipping Dota 2 launch."
+                    )
+                    warnings.append(offline_msg)
+                    self.ui.print_warning(offline_msg)
+                    if not self.service.is_steam_running():
+                        ok_start, start_msg = self.service.start_steam(steam_path=target_steam_path)
+                        if ok_start:
+                            self.ui.print_info(start_msg)
+                        else:
+                            warnings.append(start_msg)
+                            self.ui.print_warning(start_msg)
+                    return LaunchDotaResult(
+                        ok=False,
+                        message=offline_msg,
+                        warnings=tuple(warnings),
+                    )
 
-            if launch_mode == "steam_uri":
-                return self.service.launch_dota_via_steam(extra_args=launch_extra_args)
-            return self.service.launch_dota(extra_args=launch_extra_args)
+                if check_res.switched or not self.service.is_steam_running():
+                    ok_login, login_msg = self.service.wait_for_steam_login(
+                        steam_id,
+                        steam_path=target_steam_path,
+                        timeout_seconds=FAILOVER_STEAM_LOGIN_WAIT_SECONDS,
+                        max_attempts=FAILOVER_STEAM_LOGIN_MAX_ATTEMPTS,
+                    )
+                    if not ok_login:
+                        self.ui.print_error(login_msg)
+                        return LaunchDotaResult(
+                            ok=False,
+                            message=login_msg,
+                            warnings=tuple(warnings),
+                        )
+                    self.ui.print_info(login_msg)
+            else:
+                # Without configured steam_id, still guard active/last account against Offline Mode.
+                profile = self.service.get_steam_profile()
+                if profile is not None and profile.steam_id64 is not None:
+                    entry = self.service.find_loginuser_entry(profile.steam_id64)
+                    if entry is not None and entry.wants_offline_mode:
+                        offline_msg = (
+                            f"Steam account {profile.steam_id64} has WantsOfflineMode=1; "
+                            "starting Steam only and skipping Dota 2 launch."
+                        )
+                        warnings.append(offline_msg)
+                        self.ui.print_warning(offline_msg)
+                        if not self.service.is_steam_running():
+                            ok_start, start_msg = self.service.start_steam(
+                                steam_path=entry.profile.steam_path
+                            )
+                            if ok_start:
+                                self.ui.print_info(start_msg)
+                            else:
+                                warnings.append(start_msg)
+                                self.ui.print_warning(start_msg)
+                        return LaunchDotaResult(
+                            ok=False,
+                            message=offline_msg,
+                            warnings=tuple(warnings),
+                        )
+
+            # 4. Launch Dota 2 and verify process appears (30s x 2 attempts, warning only).
+            last_res: Optional[LaunchDotaResult] = None
+            for attempt in range(1, FAILOVER_DOTA_LAUNCH_MAX_ATTEMPTS + 1):
+                if launch_mode == "steam_uri":
+                    last_res = self.service.launch_dota_via_steam(extra_args=launch_extra_args)
+                else:
+                    last_res = self.service.launch_dota(extra_args=launch_extra_args)
+
+                if not last_res.ok:
+                    if attempt < FAILOVER_DOTA_LAUNCH_MAX_ATTEMPTS:
+                        self.ui.print_warning(
+                            f"Launch attempt {attempt}/{FAILOVER_DOTA_LAUNCH_MAX_ATTEMPTS} failed: "
+                            f"{last_res.message}; retrying..."
+                        )
+                        continue
+                    return LaunchDotaResult(
+                        ok=False,
+                        message=last_res.message,
+                        executable=last_res.executable,
+                        pid=last_res.pid,
+                        warnings=tuple(warnings),
+                    )
+
+                if self.service.wait_for_dota_running(
+                    timeout_seconds=FAILOVER_DOTA_LAUNCH_WAIT_SECONDS
+                ):
+                    return LaunchDotaResult(
+                        ok=True,
+                        message=f"{last_res.message} (verified running on attempt {attempt}/{FAILOVER_DOTA_LAUNCH_MAX_ATTEMPTS})",
+                        executable=last_res.executable,
+                        pid=last_res.pid,
+                        warnings=tuple(warnings),
+                    )
+
+                if attempt < FAILOVER_DOTA_LAUNCH_MAX_ATTEMPTS:
+                    self.ui.print_warning(
+                        f"dota2 process not detected within {FAILOVER_DOTA_LAUNCH_WAIT_SECONDS:g}s "
+                        f"after attempt {attempt}/{FAILOVER_DOTA_LAUNCH_MAX_ATTEMPTS}; retrying launch..."
+                    )
+
+            unverified_msg = (
+                f"Dota 2 launch was requested ({FAILOVER_DOTA_LAUNCH_MAX_ATTEMPTS} attempts), "
+                f"but the dota2 process was not detected within {FAILOVER_DOTA_LAUNCH_WAIT_SECONDS:g}s per attempt."
+            )
+            warnings.append(unverified_msg)
+            self.ui.print_warning(unverified_msg)
+            assert last_res is not None
+            return LaunchDotaResult(
+                ok=True,
+                message=last_res.message,
+                executable=last_res.executable,
+                pid=last_res.pid,
+                warnings=tuple(warnings),
+            )
 
         return _launch
 
@@ -145,6 +277,9 @@ class FailoverCLI:
                 color = 0x3498DB
             elif event.skipped_already_running:
                 title = "DotaCore Failover Triggered (Already Running)"
+                color = 0xF1C40F
+            elif event.launched and event.warnings:
+                title = "DotaCore Failover Triggered — Warning"
                 color = 0xF1C40F
             elif event.launched:
                 title = "DotaCore Failover Triggered — Dota 2 Launching"
@@ -170,6 +305,30 @@ class FailoverCLI:
                 self.ui.print_warning(res.message)
 
         return _notify
+
+    def _build_discord_progress_notifier(self, webhook_url: Optional[str]):
+        if not webhook_url:
+            return None
+
+        def _notify_progress(event: FailoverTriggerEvent) -> None:
+            description = (
+                f"Power outage detected from **{event.sender_id or 'unknown'}**. "
+                f"Launching Dota 2 is still in progress (taking longer than "
+                f"{FAILOVER_PROGRESS_NOTIFY_DELAY_SECONDS:g}s)."
+            )
+            res = self.service.send_discord_notification(
+                webhook_url,
+                title="DotaCore Failover In Progress",
+                description=description,
+                color=0x3498DB,
+                fields=build_trigger_discord_fields(event),
+            )
+            if res.ok:
+                self.ui.print_info(res.message)
+            else:
+                self.ui.print_warning(res.message)
+
+        return _notify_progress
 
     def _notify_recovery(self, webhook_url: Optional[str], sender_id: str) -> None:
         if not webhook_url:
@@ -279,6 +438,8 @@ class FailoverCLI:
                 steam_id=resolved_steam_id,
             ),
             notify_fn=self._build_discord_notifier(webhook_url),
+            progress_notify_fn=self._build_discord_progress_notifier(webhook_url),
+            progress_notify_delay_seconds=FAILOVER_PROGRESS_NOTIFY_DELAY_SECONDS,
             discord_webhook_configured=bool(webhook_url),
             on_info=self.ui.print_info,
             on_warning=self.ui.print_warning,
@@ -307,6 +468,19 @@ class FailoverCLI:
         )
         if dry_run:
             self.ui.print_warning("DRY RUN enabled — Dota 2 will NOT actually be launched.")
+
+        preflight = self.service.run_failover_preflight(
+            steam_id=resolved_steam_id,
+            launch_mode=resolved_launch_mode,
+            extra_args=launch_extra_args,
+        )
+        self.ui.print_section("Startup Pre-flight")
+        for check in preflight.checks:
+            if check.ok:
+                self.ui.print_info(f"[OK] {check.message}")
+            else:
+                self.ui.print_warning(f"[WARN] {check.message}")
+
         self.ui.print_info("Waiting for heartbeats. Press Ctrl+C to stop.")
 
         engine = self.service.create_watch_engine(tasks=[task], on_error=self._on_task_error)
