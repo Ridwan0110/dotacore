@@ -6,7 +6,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import dotacore
-from backend.game_finder import DotaGameFinder, LaunchDotaResult
+from backend.game_finder import (
+    DotaGameFinder,
+    LaunchDotaResult,
+    SteamAccountSwitchResult,
+    SteamProfileInfo,
+)
 from backend.service import DotaCoreService
 
 
@@ -227,3 +232,58 @@ def test_cli_dota_launch_options_hyphen_forms_and_validation(capsys):
             == 0
         )
     assert mock_direct.call_args.kwargs["extra_args"] == ["-console", "-high"]
+
+
+def test_cli_dota_launch_steam_id_verification(tmp_path: Path, capsys):
+    # Invalid Steam ID exits with code 2 before launching
+    with pytest.raises(SystemExit) as exc:
+        dotacore.main(["dota", "launch", "--steam-id", "not-an-id"])
+    assert exc.value.code == 2
+    assert "Invalid Steam ID" in capsys.readouterr().err
+
+    # Empty Steam ID exits with code 2
+    with pytest.raises(SystemExit) as exc_empty:
+        dotacore.main(["dota", "launch", "--steam-id", "   "])
+    assert exc_empty.value.code == 2
+    assert "--steam-id cannot be empty" in capsys.readouterr().err
+
+    # Mismatch / RememberPassword=0 cancels launch with exit code 1
+    with patch(
+        "backend.service.DotaCoreService.ensure_steam_account",
+        return_value=SteamAccountSwitchResult(ok=False, message="Mismatch cancelled"),
+    ), patch("backend.service.DotaCoreService.launch_dota_via_steam") as mock_steam:
+        assert dotacore.main(["dota", "launch", "--steam-id", "12345"]) == 1
+    mock_steam.assert_not_called()
+    assert "Mismatch cancelled" in capsys.readouterr().out
+
+    # Switched account in direct mode starts Steam before launching dota2.exe
+    with patch(
+        "backend.service.DotaCoreService.ensure_steam_account",
+        return_value=SteamAccountSwitchResult(
+            ok=True,
+            message="Switched account",
+            switched=True,
+            steam_was_restarted=True,
+            matched_profile=SteamProfileInfo(steam_path=tmp_path),
+        ),
+    ), patch(
+        "backend.service.DotaCoreService.start_steam",
+        return_value=(True, "Started Steam"),
+    ) as mock_start, patch(
+        "backend.service.DotaCoreService.launch_dota",
+        return_value=LaunchDotaResult(ok=True, message="Launched", pid=99),
+    ) as mock_direct:
+        assert (
+            dotacore.main(["dota", "launch", "--launch-mode", "direct", "--steam-id", "12345"])
+            == 0
+        )
+    mock_start.assert_called_once_with(steam_path=tmp_path)
+    mock_direct.assert_called_once()
+
+    # Without --steam-id, ensure_steam_account is not invoked
+    with patch("backend.service.DotaCoreService.ensure_steam_account") as mock_ensure, patch(
+        "backend.service.DotaCoreService.launch_dota_via_steam",
+        return_value=LaunchDotaResult(ok=True, message="Launched"),
+    ):
+        assert dotacore.main(["dota", "launch"]) == 0
+    mock_ensure.assert_not_called()

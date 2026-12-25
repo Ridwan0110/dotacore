@@ -31,7 +31,15 @@ from backend.failover import (
     sign_headers,
     verify_request_auth,
 )
-from backend.game_finder import DotaGameFinder, LaunchDotaResult
+from backend.game_finder import (
+    STEAM64_OFFSET,
+    DotaGameFinder,
+    LaunchDotaResult,
+    SteamAccountSwitchResult,
+    SteamLoginUserEntry,
+    SteamProfileInfo,
+    normalize_steam_id,
+)
 from backend.service import DotaCoreService
 from backend.settings import AppConfigManager
 from backend.watch_tasks import FailoverHeartbeatTask, FailoverStandbyTask
@@ -443,6 +451,7 @@ def test_failover_setup_wizard_skips_and_saves(tmp_path: Path, capsys: pytest.Ca
         "8800",                    # valid port
         "",                        # launch_mode skip
         "20",                      # timeout_seconds
+        "",                        # steam_id skip
         "not-a-url",               # invalid target_url -> re-prompt
         "http://100.64.0.2:8800",  # valid target_url
         "dota",                    # ready_mode
@@ -481,3 +490,235 @@ def test_failover_setup_wizard_skips_and_saves(tmp_path: Path, capsys: pytest.Ca
     assert rc2 == 0
     assert cfg.get_value("failover.port") == 8800
     assert kr.data["discord_webhook"] == "https://discord.com/api/webhooks/1/secret"
+
+
+def test_normalize_steam_id_and_config_validation(tmp_path: Path):
+    acct32 = 86745124
+    sid64 = STEAM64_OFFSET + acct32
+    assert normalize_steam_id(acct32) == (acct32, sid64)
+    assert normalize_steam_id(str(acct32)) == (acct32, sid64)
+    assert normalize_steam_id(sid64) == (acct32, sid64)
+    assert normalize_steam_id(f"  {sid64}  ") == (acct32, sid64)
+
+    for bad in ("", "0", "-5", "abc", True, 99999999999999999999):
+        with pytest.raises(ValueError):
+            normalize_steam_id(bad)
+
+    cfg = AppConfigManager(config_path=tmp_path / "config.yaml", env={})
+    assert cfg.get_value("failover.steam_id") == ""
+    assert cfg.set_value("failover.steam_id", str(acct32)) == str(acct32)
+    assert cfg.set_value("failover.steam_id", str(sid64)) == str(sid64)
+    assert cfg.set_value("failover.steam_id", "") == ""
+    with pytest.raises(ValueError):
+        cfg.set_value("failover.steam_id", "not-an-id")
+
+
+def test_parse_loginusers_entries_and_registry_vdf_update(tmp_path: Path):
+    target_id64 = STEAM64_OFFSET + 12345
+    other_id64 = STEAM64_OFFSET + 99999
+    vdf = tmp_path / "config" / "loginusers.vdf"
+    vdf.parent.mkdir(parents=True)
+    vdf.write_text(
+        f'''"users"
+{{
+    "{target_id64}"
+    {{
+        "AccountName"       "target_user"
+        "PersonaName"       "Target"
+        "RememberPassword"  "1"
+        "MostRecent"        "0"
+        "Timestamp"         "1700000000"
+    }}
+    "{other_id64}"
+    {{
+        "AccountName"       "other_user"
+        "PersonaName"       "Other"
+        "RememberPassword"  "0"
+        "MostRecent"        "1"
+        "Timestamp"         "1700000100"
+    }}
+}}
+''',
+        encoding="utf-8",
+    )
+
+    entries = DotaGameFinder.parse_loginusers_entries(vdf)
+    assert len(entries) == 2
+    by_id = {e.profile.steam_id64: e for e in entries}
+    assert by_id[target_id64].remember_password is True
+    assert by_id[other_id64].remember_password is False
+
+    # Existing 3-tuple helper stays backwards compatible
+    legacy = DotaGameFinder.parse_loginusers_vdf(vdf)
+    assert len(legacy) == 2 and len(legacy[0]) == 3
+
+    found = DotaGameFinder.find_loginuser_entry(12345, steam_roots=[tmp_path])
+    assert found is not None and found.profile.account_name == "target_user"
+
+    reg_vdf = tmp_path / "registry.vdf"
+    reg_vdf.write_text(
+        '''"Registry"
+{
+    "HKCU"
+    {
+        "Software"
+        {
+            "Valve"
+            {
+                "Steam"
+                {
+                    "AutoLoginUser"        "other_user"
+                }
+            }
+        }
+    }
+}
+''',
+        encoding="utf-8",
+    )
+    ok, _msg = DotaGameFinder.set_steam_auto_login_user(
+        "target_user",
+        platform_name="linux",
+        registry_vdf_path=reg_vdf,
+    )
+    assert ok is True
+    assert '"target_user"' in reg_vdf.read_text(encoding="utf-8")
+
+
+def test_ensure_steam_account_all_branches():
+    target32 = 12345
+    target64 = STEAM64_OFFSET + target32
+    other64 = STEAM64_OFFSET + 99999
+
+    target_profile = SteamProfileInfo(
+        steam_id64=target64,
+        account_id=target32,
+        account_name="target_user",
+        is_active=True,
+    )
+    other_profile = SteamProfileInfo(
+        steam_id64=other64,
+        account_id=99999,
+        account_name="other_user",
+        is_active=True,
+    )
+
+    # 1. Running + matches -> ok without switching
+    res = DotaGameFinder.ensure_steam_account(
+        target32,
+        is_steam_running_fn=lambda: True,
+        get_profile_fn=lambda: target_profile,
+    )
+    assert res.ok is True and res.switched is False
+
+    # 2. Not running + last logged in matches -> ok without switching
+    res = DotaGameFinder.ensure_steam_account(
+        target64,
+        is_steam_running_fn=lambda: False,
+        get_profile_fn=lambda: SteamProfileInfo(steam_id64=target64, account_id=target32, is_active=False),
+    )
+    assert res.ok is True and res.switched is False
+
+    # 3. Mismatch + missing from loginusers.vdf -> cancel
+    res = DotaGameFinder.ensure_steam_account(
+        target32,
+        is_steam_running_fn=lambda: True,
+        get_profile_fn=lambda: other_profile,
+        find_entry_fn=lambda _sid: None,
+    )
+    assert res.ok is False and "not found" in res.message.lower()
+
+    # 4. Mismatch + RememberPassword == 0 -> cancel
+    res = DotaGameFinder.ensure_steam_account(
+        target32,
+        is_steam_running_fn=lambda: True,
+        get_profile_fn=lambda: other_profile,
+        find_entry_fn=lambda _sid: SteamLoginUserEntry(profile=target_profile, remember_password=False),
+    )
+    assert res.ok is False and "rememberpassword" in res.message.lower()
+
+    # 5. Mismatch + RememberPassword == 1 + Steam running -> shutdown, switch, ok
+    calls: list[str] = []
+    res = DotaGameFinder.ensure_steam_account(
+        target32,
+        is_steam_running_fn=lambda: True,
+        get_profile_fn=lambda: other_profile,
+        find_entry_fn=lambda _sid: SteamLoginUserEntry(profile=target_profile, remember_password=True),
+        shutdown_fn=lambda _sp: (calls.append("shutdown"), (True, "exited"))[1],
+        set_auto_login_fn=lambda name: (calls.append(f"switch:{name}"), (True, "switched"))[1],
+    )
+    assert res.ok is True and res.switched is True and res.steam_was_restarted is True
+    assert calls == ["shutdown", "switch:target_user"]
+
+    # 6. Mismatch + RememberPassword == 1 + Steam stopped -> switch without shutdown
+    calls.clear()
+    res = DotaGameFinder.ensure_steam_account(
+        target64,
+        is_steam_running_fn=lambda: False,
+        get_profile_fn=lambda: SteamProfileInfo(steam_id64=other64, account_id=99999, is_active=False),
+        find_entry_fn=lambda _sid: SteamLoginUserEntry(profile=target_profile, remember_password=True),
+        shutdown_fn=lambda _sp: (calls.append("shutdown"), (True, "exited"))[1],
+        set_auto_login_fn=lambda name: (calls.append(f"switch:{name}"), (True, "switched"))[1],
+    )
+    assert res.ok is True and res.switched is True and res.steam_was_restarted is False
+    assert calls == ["switch:target_user"]
+
+    # 7. Graceful shutdown failure -> cancel
+    res = DotaGameFinder.ensure_steam_account(
+        target32,
+        is_steam_running_fn=lambda: True,
+        get_profile_fn=lambda: other_profile,
+        find_entry_fn=lambda _sid: SteamLoginUserEntry(profile=target_profile, remember_password=True),
+        shutdown_fn=lambda _sp: (False, "Steam did not exit"),
+    )
+    assert res.ok is False and "did not exit" in res.message.lower()
+
+
+def test_failover_cli_launch_action_respects_steam_id(tmp_path: Path):
+    cfg = AppConfigManager(config_path=tmp_path / "config.yaml", env={})
+    creds = CredentialManager(vault_path=tmp_path / "vault.enc.json", env={})
+    svc = DotaCoreService(config=cfg, credentials=creds)
+    cli = FailoverCLI(ui=TerminalUI(), service=svc)
+
+    # Without steam_id -> never calls ensure_steam_account
+    with patch.object(svc, "ensure_steam_account") as mock_ensure, patch.object(
+        svc, "launch_dota_via_steam", return_value=LaunchDotaResult(ok=True, message="ok")
+    ) as mock_launch:
+        action = cli._build_launch_action("steam_uri", None, steam_id=None)
+        assert action().ok is True
+        mock_ensure.assert_not_called()
+        mock_launch.assert_called_once()
+
+    # With steam_id failing -> cancels launch & returns ok=False (triggers Discord error alert)
+    with patch.object(
+        svc,
+        "ensure_steam_account",
+        return_value=SteamAccountSwitchResult(ok=False, message="Mismatch cancelled"),
+    ), patch.object(svc, "launch_dota_via_steam") as mock_launch:
+        action = cli._build_launch_action("steam_uri", None, steam_id="12345")
+        res = action()
+        assert res.ok is False and "Mismatch cancelled" in res.message
+        mock_launch.assert_not_called()
+
+    # With steam_id switched in direct mode -> starts Steam before launching dota2.exe
+    with patch.object(
+        svc,
+        "ensure_steam_account",
+        return_value=SteamAccountSwitchResult(
+            ok=True,
+            message="Switched",
+            switched=True,
+            steam_was_restarted=True,
+            matched_profile=SteamProfileInfo(steam_path=tmp_path),
+        ),
+    ), patch.object(svc, "start_steam", return_value=(True, "started")) as mock_start, patch.object(
+        svc, "launch_dota", return_value=LaunchDotaResult(ok=True, message="launched")
+    ) as mock_direct:
+        action = cli._build_launch_action("direct", None, steam_id="12345")
+        assert action().ok is True
+        mock_start.assert_called_once_with(steam_path=tmp_path)
+        mock_direct.assert_called_once()
+
+    # Invalid --steam-id fails fast with exit code 2
+    with patch.object(creds, "get_secret", return_value="tok"):
+        assert cli.server_command(steam_id="not-valid", dry_run=True) == 2
