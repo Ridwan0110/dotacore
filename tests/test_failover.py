@@ -34,6 +34,7 @@ from backend.failover import (
 from backend.game_finder import (
     STEAM64_OFFSET,
     DotaGameFinder,
+    DotaUpdateStatus,
     LaunchDotaResult,
     SteamAccountSwitchResult,
     SteamLoginUserEntry,
@@ -679,18 +680,21 @@ def test_failover_cli_launch_action_respects_steam_id(tmp_path: Path):
     creds = CredentialManager(vault_path=tmp_path / "vault.enc.json", env={})
     svc = DotaCoreService(config=cfg, credentials=creds)
     cli = FailoverCLI(ui=TerminalUI(), service=svc)
+    ready_upd = DotaUpdateStatus(state_flags=4, ready=True, needs_update=False, description="Ready")
 
     # Without steam_id -> never calls ensure_steam_account
-    with patch.object(svc, "ensure_steam_account") as mock_ensure, patch.object(
+    with patch.object(svc, "get_dota_update_status", return_value=ready_upd), patch.object(
+        svc, "get_steam_profile", return_value=None
+    ), patch.object(svc, "ensure_steam_account") as mock_ensure, patch.object(
         svc, "launch_dota_via_steam", return_value=LaunchDotaResult(ok=True, message="ok")
-    ) as mock_launch:
+    ) as mock_launch, patch.object(svc, "wait_for_dota_running", return_value=True):
         action = cli._build_launch_action("steam_uri", None, steam_id=None)
         assert action().ok is True
         mock_ensure.assert_not_called()
         mock_launch.assert_called_once()
 
     # With steam_id failing -> cancels launch & returns ok=False (triggers Discord error alert)
-    with patch.object(
+    with patch.object(svc, "get_dota_update_status", return_value=ready_upd), patch.object(
         svc,
         "ensure_steam_account",
         return_value=SteamAccountSwitchResult(ok=False, message="Mismatch cancelled"),
@@ -700,8 +704,8 @@ def test_failover_cli_launch_action_respects_steam_id(tmp_path: Path):
         assert res.ok is False and "Mismatch cancelled" in res.message
         mock_launch.assert_not_called()
 
-    # With steam_id switched in direct mode -> starts Steam before launching dota2.exe
-    with patch.object(
+    # With steam_id switched in direct mode -> waits for Steam login before launching dota2.exe
+    with patch.object(svc, "get_dota_update_status", return_value=ready_upd), patch.object(
         svc,
         "ensure_steam_account",
         return_value=SteamAccountSwitchResult(
@@ -711,14 +715,217 @@ def test_failover_cli_launch_action_respects_steam_id(tmp_path: Path):
             steam_was_restarted=True,
             matched_profile=SteamProfileInfo(steam_path=tmp_path),
         ),
-    ), patch.object(svc, "start_steam", return_value=(True, "started")) as mock_start, patch.object(
+    ), patch.object(
+        svc, "wait_for_steam_login", return_value=(True, "logged in")
+    ) as mock_wait_login, patch.object(
         svc, "launch_dota", return_value=LaunchDotaResult(ok=True, message="launched")
-    ) as mock_direct:
+    ) as mock_direct, patch.object(svc, "wait_for_dota_running", return_value=True):
         action = cli._build_launch_action("direct", None, steam_id="12345")
         assert action().ok is True
-        mock_start.assert_called_once_with(steam_path=tmp_path)
+        mock_wait_login.assert_called_once()
         mock_direct.assert_called_once()
 
     # Invalid --steam-id fails fast with exit code 2
     with patch.object(creds, "get_secret", return_value="tok"):
         assert cli.server_command(steam_id="not-valid", dry_run=True) == 2
+
+
+def test_dota_update_status_and_wait_helpers():
+    assert DotaGameFinder.get_dota_update_status(manifest={"stateflags": "4"}).ready is True
+    assert DotaGameFinder.get_dota_update_status(manifest={"stateflags": "4"}).needs_update is False
+
+    upd = DotaGameFinder.get_dota_update_status(manifest={"stateflags": "1026"})
+    assert upd.needs_update is True
+    assert "update required" in upd.description
+    assert "update running" in upd.description
+
+    # wait_for_steam_login: fails attempt 1, succeeds attempt 2
+    clock = FakeClock(0.0)
+    starts: list[int] = []
+    polls = {"n": 0}
+
+    def _sleep(sec: float) -> None:
+        clock.advance(sec)
+
+    def _profile():
+        polls["n"] += 1
+        if polls["n"] >= 2:
+            return SteamProfileInfo(steam_id64=STEAM64_OFFSET + 12345, account_id=12345, is_active=True)
+        return SteamProfileInfo(steam_id64=STEAM64_OFFSET + 99999, account_id=99999, is_active=True)
+
+    ok, msg = DotaGameFinder.wait_for_steam_login(
+        12345,
+        timeout_seconds=1.0,
+        max_attempts=2,
+        poll_interval=1.0,
+        is_steam_running_fn=lambda: bool(starts),
+        start_steam_fn=lambda: (starts.append(1), (True, "started"))[1],
+        get_profile_fn=_profile,
+        clock=clock,
+        sleep_fn=_sleep,
+    )
+    assert ok is True and "attempt" in msg
+
+    # wait_for_steam_login: exhausts 2 tries -> returns False
+    clock2 = FakeClock(0.0)
+    ok2, msg2 = DotaGameFinder.wait_for_steam_login(
+        12345,
+        timeout_seconds=1.0,
+        max_attempts=2,
+        poll_interval=1.0,
+        is_steam_running_fn=lambda: True,
+        get_profile_fn=lambda: None,
+        clock=clock2,
+        sleep_fn=lambda s: clock2.advance(s),
+    )
+    assert ok2 is False and "2 attempt(s)" in msg2
+
+    # wait_for_dota_running polls until true or times out
+    seq = iter([False, False, True])
+    assert DotaGameFinder.wait_for_dota_running(
+        timeout_seconds=5.0,
+        poll_interval=0.5,
+        is_dota_running_fn=lambda: next(seq),
+        clock=FakeClock(0.0),
+        sleep_fn=lambda _s: None,
+    ) is True
+
+    clock3 = FakeClock(0.0)
+    assert DotaGameFinder.wait_for_dota_running(
+        timeout_seconds=1.0,
+        poll_interval=1.0,
+        is_dota_running_fn=lambda: False,
+        clock=clock3,
+        sleep_fn=lambda s: clock3.advance(s),
+    ) is False
+
+
+def test_failover_warnings_offline_mode_and_launch_retries(tmp_path: Path):
+    cfg = AppConfigManager(config_path=tmp_path / "config.yaml", env={})
+    creds = CredentialManager(vault_path=tmp_path / "vault.enc.json", env={})
+    svc = DotaCoreService(config=cfg, credentials=creds)
+    cli = FailoverCLI(ui=TerminalUI(), service=svc)
+
+    # 1. steam_uri + launch options warns (does not refuse), update warns, 2 launch retries warn
+    upd_pending = DotaUpdateStatus(state_flags=2, ready=False, needs_update=True, description="Update pending")
+    with patch.object(svc, "get_dota_update_status", return_value=upd_pending), patch.object(
+        svc, "get_steam_profile", return_value=None
+    ), patch.object(
+        svc, "launch_dota_via_steam", return_value=LaunchDotaResult(ok=True, message="requested")
+    ) as mock_launch, patch.object(svc, "wait_for_dota_running", return_value=False):
+        action = cli._build_launch_action("steam_uri", ["-novid"], steam_id=None)
+        res = action()
+    assert res.ok is True
+    assert mock_launch.call_count == 2
+    assert any("Confirm Launch Parameters" in w for w in res.warnings)
+    assert any("Update pending" in w for w in res.warnings)
+    assert any("not detected" in w for w in res.warnings)
+
+    # State machine propagates warnings into Discord embed fields
+    sm = FailoverStandbyStateMachine(timeout_seconds=5.0, launch_fn=lambda: res)
+    sm.handle_heartbeat(FailoverHeartbeat(sender_id="dhaka", ready=True))
+    sm._deadline = sm._clock() - 1.0
+    ev = sm.evaluate()
+    assert ev is not None and len(ev.warnings) == 3
+    fields = {f["name"]: f["value"] for f in build_trigger_discord_fields(ev)}
+    assert "Warnings" in fields and "Update pending" in fields["Warnings"]
+
+    # 2. WantsOfflineMode=1 -> starts Steam only, skips Dota 2 launch, returns ok=False
+    ready_upd = DotaUpdateStatus(state_flags=4, ready=True, needs_update=False, description="Ready")
+    with patch.object(svc, "get_dota_update_status", return_value=ready_upd), patch.object(
+        svc,
+        "ensure_steam_account",
+        return_value=SteamAccountSwitchResult(
+            ok=True,
+            message="Matched",
+            wants_offline_mode=True,
+            matched_profile=SteamProfileInfo(steam_path=tmp_path),
+        ),
+    ), patch.object(svc, "is_steam_running", return_value=False), patch.object(
+        svc, "start_steam", return_value=(True, "Started Steam")
+    ) as mock_start, patch.object(svc, "launch_dota_via_steam") as mock_dota_launch:
+        action = cli._build_launch_action("steam_uri", None, steam_id="12345")
+        offline_res = action()
+    assert offline_res.ok is False
+    assert "WantsOfflineMode=1" in offline_res.message
+    mock_start.assert_called_once_with(steam_path=tmp_path)
+    mock_dota_launch.assert_not_called()
+
+    # 3. Preflight catches launch_options + update + offline mode
+    target_id64 = STEAM64_OFFSET + 12345
+    with patch.object(DotaGameFinder, "find_installation", return_value=tmp_path), patch.object(
+        DotaGameFinder, "get_dota_update_status", return_value=upd_pending
+    ), patch.object(DotaGameFinder, "is_steam_running", return_value=False), patch.object(
+        DotaGameFinder, "get_steam_profile", return_value=SteamProfileInfo(steam_id64=target_id64, account_id=12345)
+    ), patch.object(
+        DotaGameFinder,
+        "find_loginuser_entry",
+        return_value=SteamLoginUserEntry(
+            profile=SteamProfileInfo(steam_id64=target_id64, account_id=12345),
+            remember_password=True,
+            wants_offline_mode=True,
+        ),
+    ):
+        report = DotaGameFinder.run_failover_preflight(
+            steam_id=str(target_id64),
+            launch_mode="steam_uri",
+            extra_args=["-novid"],
+        )
+    assert any("Confirm Launch Parameters" in w for w in report.warnings)
+    assert any("Update pending" in w for w in report.warnings)
+    assert any("WantsOfflineMode=1" in w for w in report.warnings)
+
+
+def test_parse_loginusers_reads_wants_offline_mode(tmp_path: Path):
+    sid64 = STEAM64_OFFSET + 42
+    vdf = tmp_path / "config" / "loginusers.vdf"
+    vdf.parent.mkdir(parents=True)
+    vdf.write_text(
+        f'"users" {{ "{sid64}" {{ "AccountName" "u" "RememberPassword" "1" "WantsOfflineMode" "1" }} }}',
+        encoding="utf-8",
+    )
+    entries = DotaGameFinder.parse_loginusers_entries(vdf)
+    assert len(entries) == 1
+    assert entries[0].wants_offline_mode is True
+
+
+def test_progress_notification_only_fires_when_launch_exceeds_delay():
+    # Fast launch finishes before timer -> ONLY final notification fires
+    progress_fast: list[str] = []
+    final_fast: list[bool] = []
+    sm_fast = FailoverStandbyStateMachine(
+        timeout_seconds=5.0,
+        launch_fn=lambda: LaunchDotaResult(ok=True, message="fast launch"),
+        notify_fn=lambda ev: final_fast.append(ev.launched),
+        progress_notify_fn=lambda ev: progress_fast.append(ev.launch_message),
+        progress_notify_delay_seconds=0.5,
+    )
+    sm_fast.handle_heartbeat(FailoverHeartbeat(sender_id="dhaka", ready=True))
+    sm_fast._deadline = sm_fast._clock() - 1.0
+    sm_fast.evaluate()
+    time.sleep(0.1)
+    assert progress_fast == []
+    assert final_fast == [True]
+
+    # Slow launch exceeds timer -> sends ONE in-progress notification, then final notification
+    progress_slow: list[str] = []
+    final_slow: list[bool] = []
+    progress_fired = threading.Event()
+
+    def _slow_launch() -> LaunchDotaResult:
+        progress_fired.wait(timeout=1.5)
+        return LaunchDotaResult(ok=True, message="slow launch finished")
+
+    sm_slow = FailoverStandbyStateMachine(
+        timeout_seconds=5.0,
+        launch_fn=_slow_launch,
+        notify_fn=lambda ev: final_slow.append(ev.launched),
+        progress_notify_fn=lambda ev: (progress_slow.append(ev.launch_message), progress_fired.set()),
+        progress_notify_delay_seconds=0.05,
+    )
+    sm_slow.handle_heartbeat(FailoverHeartbeat(sender_id="dhaka", ready=True))
+    sm_slow._deadline = sm_slow._clock() - 1.0
+    sm_slow.evaluate()
+    assert len(progress_slow) == 1
+    assert "still in progress" in progress_slow[0].lower()
+    assert final_slow == [True]

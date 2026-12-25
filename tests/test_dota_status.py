@@ -9,6 +9,7 @@ import dotacore
 from backend.game_finder import (
     DotaGameFinder,
     DotaStatus,
+    DotaUpdateStatus,
     STEAM64_OFFSET,
     SteamProfileInfo,
     _parse_vdf,
@@ -44,6 +45,7 @@ SAMPLE_APPMANIFEST_ACF = """\
 {
 \t"appid"\t\t"570"
 \t"name"\t\t"Dota 2"
+\t"StateFlags"\t\t"4"
 \t"SizeOnDisk"\t\t"999999"
 \t"buildid"\t\t"27633763"
 }
@@ -286,6 +288,9 @@ def test_get_dota_status_installed_and_missing(tmp_path: Path):
     assert status.source_revision == "11365878"
     assert status.build_id == "27633763"
     assert status.steam_profile == fake_profile
+    assert status.update_status is not None
+    assert status.update_status.state_flags == 4
+    assert status.update_status.ready is True
 
     with patch.object(DotaGameFinder, "is_dota_running", return_value=False), patch.object(
         DotaGameFinder, "find_installation", return_value=None
@@ -310,6 +315,12 @@ def test_cli_dota_status_text_and_json(capsys, tmp_path: Path):
         version_time="12:06:33",
         source_revision="11365878",
         build_id="27633763",
+        update_status=DotaUpdateStatus(
+            state_flags=4,
+            ready=True,
+            needs_update=False,
+            description="Dota 2 is up to date and ready (StateFlags=4).",
+        ),
         steam_profile=SteamProfileInfo(
             steam_id64=76561198022222222,
             account_id=76561198022222222 - STEAM64_OFFSET,
@@ -328,8 +339,28 @@ def test_cli_dota_status_text_and_json(capsys, tmp_path: Path):
     assert "2.00 GB" in out
     assert "v7052" in out
     assert "27633763" in out
+    assert "Update status:" in out
+    assert "StateFlags=4" in out
     assert "RecentPlayer (recent_acct)" in out
     assert "currently logged in" in out
+
+    # Alias `game status` works identically and shows pending update warnings
+    upd_status = DotaStatus(
+        is_running=False,
+        installed=True,
+        dota_path=tmp_path,
+        update_status=DotaUpdateStatus(
+            state_flags=2,
+            ready=False,
+            needs_update=True,
+            description="Dota 2 update/repair detected (StateFlags=2: update required).",
+        ),
+    )
+    with patch.object(DotaCoreService, "get_dota_status", return_value=upd_status):
+        assert dotacore.main(["game", "status", "--json"]) == 0
+    upd_payload = json.loads(capsys.readouterr().out)
+    assert upd_payload["update_status"]["needs_update"] is True
+    assert upd_payload["update_status"]["state_flags"] == 2
 
     # JSON output + shutdown (inactive) profile
     offline_status = DotaStatus(
