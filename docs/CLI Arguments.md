@@ -403,6 +403,7 @@ Start the authenticated HTTP dead-man switch listener on the backup machine.
 | `--discord-webhook` | `URL` | — | One-shot Discord webhook URL override (persistent value is stored via credentials set discord_webhook) |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override for --launch-mode direct |
 | `--dota-launch-options` | `OPTS` | — | Raw Dota 2 launch options string passed on failover launch (quote it, e.g. "-novid -condebug") |
+| `--skip-auto-switch` | flag | `False` | Do not auto-switch mismatched Steam accounts at server startup (only report readiness) |
 | `--dry-run` | flag | `False` | Log and notify on trigger without actually launching Dota 2 |
 
 #### `dotacore.py failover send` (alias: `heartbeat`)

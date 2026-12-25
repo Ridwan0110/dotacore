@@ -23,7 +23,7 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `game.launch` | `game` | `stable` | `check_dota_launch_support`, `launch_dota`, `launch_dota_via_steam` | Yes |
 | `game.status` | `game` | `stable` | `get_dota_status`, `get_steam_profile`, `is_steam_running`, `ensure_steam_account`, `find_loginuser_entry`, `get_dota_update_status`, `wait_for_steam_login`, `wait_for_dota_running`, `start_steam` | No |
 | `failover.sender` | `failover` | `stable` | `create_failover_client`, `is_dota_running` | No |
-| `failover.standby` | `failover` | `stable` | `run_failover_preflight`, `create_failover_state_machine`, `create_failover_server`, `send_discord_notification` | No |
+| `failover.standby` | `failover` | `stable` | `run_failover_startup_checks`, `create_failover_state_machine`, `create_failover_server`, `send_discord_notification` | No |
 | `watcher.engine` | `watcher` | `stable` | `create_watch_engine` | No |
 | `watcher.events` | `watcher` | `stable` | `get_console_log_path`, `create_log_watcher` | Yes |
 | `watcher.auto_accept` | `watcher` | `stable` | `accept_found_match`, `restore_previous_window_focus` | Yes |
@@ -227,7 +227,7 @@ Run an authenticated HTTP dead-man switch server (swappable backend) that launch
 - **Runtime condition:** Uses hardened stdlib ThreadingHTTPServer by default behind FailoverServerBackend for easy future replacement.
 - **Runtime probe attached:** No
 - **Methods:**
-  - `run_failover_preflight(steam_id: Optional[str] = None, launch_mode: str = 'steam_uri', extra_args: Optional[list[str]] = None, dota_path: Optional[Path] = None) -> FailoverPreflightReport` — Run non-blocking startup diagnostics for `failover server`.
+  - `run_failover_startup_checks(steam_id: Optional[str] = None, launch_mode: str = 'steam_uri', extra_args: Optional[list[str]] = None, dota_path: Optional[Path] = None, auto_switch_steam_account: bool = True) -> FailoverStartupCheckReport` — Run non-blocking startup checks for `failover server`.
   - `create_failover_state_machine(timeout_seconds: float = 15.0, launch_mode: str = 'steam_uri', bind_label: str = '127.0.0.1:8765', dry_run: bool = False, is_running_fn: Optional[Callable[[], bool]] = None, launch_fn: Optional[Callable[[], LaunchDotaResult]] = None, notify_fn: Optional[Callable[[FailoverTriggerEvent], None]] = None, progress_notify_fn: Optional[Callable[[FailoverTriggerEvent], None]] = None, progress_notify_delay_seconds: float = 60.0, discord_webhook_configured: bool = False, on_info: Optional[Callable[[str], None]] = None, on_warning: Optional[Callable[[str], None]] = None, on_triggered: Optional[Callable[[FailoverTriggerEvent], None]] = None, on_recovered: Optional[Callable[[str], None]] = None) -> FailoverStandbyStateMachine` — Create the thread-safe dead-man switch state machine for the backup host.
   - `create_failover_server(token: str, state_machine: FailoverStandbyStateMachine, host: str = '127.0.0.1', port: int = 8765, socket_timeout: float = 5.0) -> FailoverServerBackend` — Create the default swappable FailoverServerBackend bound to `host:port`.
   - `send_discord_notification(webhook_url: str, title: str, description: str, color: int = 15158332, fields: Optional[list[dict[str, Any]]] = None, timeout: float = 4.0) -> FailoverNotifyResult` — Send a best-effort Discord webhook embed notification.
