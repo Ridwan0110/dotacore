@@ -480,7 +480,7 @@ Guided macro that writes persistent failover settings to ~/.dotacore/config.yaml
 | `--role` | choice (`server`, `send`, `both`) | — | Which side of failover to configure (prompts if omitted) |
 | `--backend` | choice (`auto`, `keyring`, `vault`) | `auto` | Secret storage backend for failover_token and discord_webhook (default: auto) |
 
-### `dotacore.py dota`
+### `dotacore.py dota` (alias: `game`)
 
 Manage and inspect the local Dota 2 client.
 
