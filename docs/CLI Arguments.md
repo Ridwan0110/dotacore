@@ -14,7 +14,6 @@ Pass `--examples` (with or without `--help`) to print usage examples for a comma
 | Group | Argument Count | Flags |
 | --- | --- | --- |
 | `options` | 6 | `-h`, `--examples`, `--version`, `--ui`, `--provider`, `--dota-path` |
-| `player profile history` | 3 | `--profile`, `--limit`, `--offset` |
 | `watch mode` | 5 | `--watch`, `--auto-accept-match`, `--restore-focus-on-match-accept`, `--dry-run-auto-accept`, `--dota-log-path` |
 
 ## Argument Reference
@@ -29,14 +28,6 @@ Pass `--examples` (with or without `--help`) to print usage examples for a comma
 | `--ui` | choice (`cli`) | `cli` | Frontend interface to launch (default: cli) |
 | `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml) |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override at runtime |
-
-### player profile history
-
-| Flags | Value | Default | Description |
-| --- | --- | --- | --- |
-| `--profile`, `-p` | `ID_OR_URL` | — | Player Profile ID, Steam64 ID, or URL to list recent matches (alias: -p) |
-| `--limit` | `N` | — | Number of recent matches to show for --profile (default: 10) |
-| `--offset` | `N` | — | Number of recent matches to skip for --profile pagination (default: 0) |
 
 ### watch mode
 
@@ -85,6 +76,34 @@ Fetch match overview cards, 10-player scoreboards, and download/decompress Dota 
 | `dotacore match -m 9032315904 --download-replay` | Download and decompress replay into Dota 2's replays folder |
 | `dotacore match -m https://www.dotabuff.com/matches/9032315904 --expanded-scoreboard --download-replay` | Look up a match URL, show scoreboard, and download replay |
 | `dotacore match -m 9032315904 --download-replay -o ./my_replays --keep-archive` | Save replay to a custom folder and keep the compressed archive |
+
+### `dotacore player` (alias: `profile`)
+
+List recent matches for a player profile (Account ID, Steam64 ID, or URL) with pagination support.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--examples` | flag | — | Show usage examples alongside help output and exit (implies --help) |
+| `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml) |
+
+**player profile history**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `--profile`, `-p` | `ID_OR_URL` | — | Player Profile ID, Steam64 ID, or URL to list recent matches (alias: -p) |
+| `--limit` | `N` | — | Number of recent matches to show for --profile (default: 10) |
+| `--offset` | `N` | — | Number of recent matches to skip for --profile pagination (default: 0) |
+
+**Examples**
+
+| Command | Description |
+| --- | --- |
+| `dotacore player -p 86745124` | List 10 most recent matches for a player profile |
+| `dotacore player -p 86745124 --limit 10 --offset 10` | Paginate through older matches for a player profile |
+| `dotacore profile -p https://www.opendota.com/players/86745124` | Look up player match history via URL using the profile alias |
 
 ### `dotacore archive` (aliases: `archives`, `replay`, `replays`)
 
@@ -572,7 +591,7 @@ Inspect local Dota 2 running state, install path, actual on-disk size, version/b
 | `dotacore match -m 9032315904` | Show match overview card |
 | `dotacore match -m 9032315904 --expanded-scoreboard` | Show match overview card with 10-player scoreboard |
 | `dotacore match -m 9032315904 --download-replay` | Download and decompress replay into Dota 2's replays folder |
-| `dotacore -p 86745124 --limit 10 --offset 0` | List recent matches for a player profile with pagination |
+| `dotacore player -p 86745124 --limit 10 --offset 0` | List recent matches for a player profile with pagination |
 | `dotacore --watch --auto-accept-match` | Monitor console.log and auto-accept found matches |
 | `dotacore dota launch` | Launch Dota 2 via Steam URI |
 | `dotacore dota status` | Show local Dota 2 and Steam profile status |

@@ -74,11 +74,11 @@ Replay download options (used with `dotacore match --download-replay`):
 ### Player Profile History
 
 ```bash
-# List 10 most recent matches (accepts account ID, Steam64 ID, or profile URL)
-python dotacore.py -p 86745124
+# List 10 most recent matches (accepts account ID, Steam64 ID, or profile URL; alias: profile)
+dotacore player -p 86745124
 
 # Paginate through older matches
-python dotacore.py -p 86745124 --limit 10 --offset 10
+dotacore player -p 86745124 --limit 10 --offset 10
 ```
 
 ### Watch Mode & Auto-Accept Match

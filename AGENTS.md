@@ -43,7 +43,7 @@ Welcome to the **DotaCore** codebase. This guide provides AI agents and human de
 
 **DotaCore** is an interactive application and backend utility for Dota 2 players and analysts that:
 1. Queries match metadata and 10-player scoreboards via pluggable API providers (**OpenDota REST** and **Stratz GraphQL**).
-2. Supports player profile ID lookup (`-p / --profile <id_or_url>`) to view recent matches (showing Match ID, Date, Score, Winner) with `--limit` / `--offset` pagination.
+2. Supports player profile ID lookup (`dotacore player -p <id_or_url>`, alias `profile`) to view recent matches (showing Match ID, Date, Score, Winner) with `--limit` / `--offset` pagination.
 3. Displays formatted match overview cards and full player statistics across plug-and-play frontends (non-interactive CLI, plus preserved `BaseUI`/`WorkflowEngine` contracts for upcoming TUI/GUI/Web interfaces).
 4. Verifies availability on Valve's edge CDN servers, skips already-downloaded replays unless `--force` is passed, and downloads replay archives (`.dem.bz2` / `.dem.zst`).
 5. Transparently detects compression algorithms via binary magic bytes (handling Valve's modern Zstandard stream format), decompresses them into Source 2 `.dem` demos, and deletes the compressed archive by default.
@@ -53,7 +53,7 @@ Welcome to the **DotaCore** codebase. This guide provides AI agents and human de
 * **Decoupled Architecture**: The `dotacore.backend` package is completely independent of `dotacore.frontend`/UI. The `dotacore.frontend` package depends on the backend.
 * **Plug-and-Play Frontends**: UIs implement the `dotacore.backend.interfaces.BaseUI` contract and can be registered in `dotacore.frontend.registry` (`cli`, future `tui`, `web`, `gui`, etc.).
 * **Installable Wheel Layout (`src/dotacore/`)**: Code is packaged via `pyproject.toml` (`hatchling`) with console script `dotacore = "dotacore.cli:main"` (`dotacore.exe` on Windows) and `python -m dotacore`. Persistent config, credentials, API constants cache (`cache/`), and default archived replays (`replays/`) all live under `~/.dotacore/` (or `DOTACORE_CONFIG_DIR`).
-* **Non-Interactive CLI Experience**: Passing no args prints `--help` and exits `0`. Commands execute non-interactively based on subcommands (`match`, `archive`, `credentials`, `config`, `failover`, `dota`) and top-level flags (`-p`/`--profile`, `--watch`) and return proper exit codes (`0`, `1`, `2`, `130`). `BaseUI` and `WorkflowEngine` remain intact for interactive frontends (e.g., upcoming TUI).
+* **Non-Interactive CLI Experience**: Passing no args prints `--help` and exits `0`. Commands execute non-interactively based on subcommands (`match`, `player`/`profile`, `archive`, `credentials`, `config`, `failover`, `dota`) and top-level flags (`--watch`) and return proper exit codes (`0`, `1`, `2`, `130`). `BaseUI` and `WorkflowEngine` remain intact for interactive frontends (e.g., upcoming TUI).
 * **Non-Blocking / Graceful Degradation**: If an older match replay has expired on Valve's servers, match cards and scoreboards still render cleanly while download requests report Valve's retention window and exit non-zero.
 * **Safe Terminal Output**: Windows consoles default to legacy encodings (like `cp1252`). All terminal output is guarded via `sys.stdout.reconfigure(encoding="utf-8", errors="replace")` and ASCII/ANSI fallbacks to avoid `UnicodeEncodeError`.
 
