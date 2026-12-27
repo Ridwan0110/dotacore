@@ -1,18 +1,19 @@
 # CLI Arguments
 
 > **Auto-generated file — do not edit manually.**  
-> Source of truth: `dotacore.build_parser()` in `dotacore.py`.  
+> Source of truth: `dotacore.cli.build_parser()` in `src/dotacore/cli.py` and `src/dotacore/cli_examples.py`.  
 > Regenerate with: `python scripts/generate_cli_docs.py`
 
 This document tracks all command-line flags, aliases, defaults, usage examples, and exit codes for DotaCore's non-interactive CLI.
 
-Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
+Running `dotacore` with no arguments prints `--help` and exits `0`.
+Pass `--examples` (with or without `--help`) to print usage examples for a command without executing it.
 
 ## Overview
 
 | Group | Argument Count | Flags |
 | --- | --- | --- |
-| `options` | 5 | `-h`, `--version`, `--ui`, `--provider`, `--dota-path` |
+| `options` | 6 | `-h`, `--examples`, `--version`, `--ui`, `--provider`, `--dota-path` |
 | `match lookup & replays` | 8 | `--match-id`, `--expanded-scoreboard`, `--download-replay`, `--output-dir`, `--keep-archive`, `--no-decompress`, `--no-parse`, `--force` |
 | `player profile history` | 3 | `--profile`, `--limit`, `--offset` |
 | `watch mode` | 5 | `--watch`, `--auto-accept-match`, `--restore-focus-on-match-accept`, `--dry-run-auto-accept`, `--dota-log-path` |
@@ -24,6 +25,7 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
+| `--examples` | flag | `False` | Show usage examples alongside help output and exit (implies --help) |
 | `--version`, `-V` | flag | — | Show program's version number and exit |
 | `--ui` | choice (`cli`) | `cli` | Frontend interface to launch (default: cli) |
 | `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml) |
@@ -62,7 +64,7 @@ Running `python dotacore.py` with no arguments prints `--help` and exits `0`.
 
 ## Subcommands
 
-### `dotacore.py archive` (aliases: `archives`, `replay`, `replays`)
+### `dotacore archive` (aliases: `archives`, `replay`, `replays`)
 
 Start background replay archiving with `-p <id> --watch`, or manage locally archived replays via list/check/repair/copy.
 
@@ -71,8 +73,9 @@ Start background replay archiving with `-p <id> --watch`, or manage locally arch
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
-| `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
+| `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ~/.dotacore/replays) |
 | `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override for this archive command |
+| `--examples` | flag | — | Show usage examples alongside help output and exit (implies --help) |
 
 **archiving mode**
 
@@ -113,22 +116,22 @@ Start background replay archiving with `-p <id> --watch`, or manage locally arch
 
 **Examples**
 
-```bash
-python dotacore.py archive -p 86745124 --watch
-python dotacore.py archive -p 86745124 --watch --result win --lobby-type ranked --min-kda 3
-python dotacore.py archive -p 86745124 --watch --archive-interval 6 --limit 15
-python dotacore.py archive list
-python dotacore.py archive ls --profile 86745124
-python dotacore.py archive check --json
-python dotacore.py archive repair
-python dotacore.py archive copy --match-id 9032315904
-python dotacore.py archive copy --all
-python dotacore.py archive delete --match-id 9032315904
-python dotacore.py archive del --profile 86745124
-python dotacore.py archive delete --all
-```
+| Command | Description |
+| --- | --- |
+| `dotacore archive -p 86745124 --watch` | Start background replay archiving for a profile |
+| `dotacore archive -p 86745124 --watch --result win --lobby-type ranked --min-kda 3` | Archive only ranked wins with KDA >= 3 |
+| `dotacore archive -p 86745124 --watch --archive-interval 6 --limit 15` | Scan the 15 most recent matches every 6 hours |
+| `dotacore archive list` | List all archived replays |
+| `dotacore archive ls --profile 86745124` | List archived replays for one profile |
+| `dotacore archive check --json` | Verify archived replays on disk as JSON |
+| `dotacore archive repair` | Repair missing, empty, or untracked archive entries |
+| `dotacore archive copy --match-id 9032315904` | Copy one archived replay into Dota 2 |
+| `dotacore archive copy --all` | Copy all archived replays into Dota 2 |
+| `dotacore archive delete --match-id 9032315904` | Delete one archived replay |
+| `dotacore archive del --profile 86745124` | Delete all archived replays for one profile |
+| `dotacore archive delete --all` | Delete all archived replays |
 
-#### `dotacore.py archive list` (alias: `ls`)
+#### `dotacore archive list` (alias: `ls`)
 
 List archived replays stored in downloads.json.
 
@@ -137,12 +140,12 @@ List archived replays stored in downloads.json.
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
-| `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
+| `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ~/.dotacore/replays) |
 | `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override for this archive command |
 | `--profile`, `-p` | `ID_OR_URL` | — | Filter archived replays by player Profile ID, Steam64 ID, or URL |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
-#### `dotacore.py archive check`
+#### `dotacore archive check`
 
 Check whether every recorded replay still exists and is intact on disk.
 
@@ -151,11 +154,11 @@ Check whether every recorded replay still exists and is intact on disk.
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
-| `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
+| `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ~/.dotacore/replays) |
 | `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override for this archive command |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
-#### `dotacore.py archive repair`
+#### `dotacore archive repair`
 
 Run integrity check internally and attempt to fix detected archive issues.
 
@@ -164,12 +167,12 @@ Run integrity check internally and attempt to fix detected archive issues.
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
-| `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
+| `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ~/.dotacore/replays) |
 | `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override for this archive command |
 | `--no-parse` | flag | — | Do not request/wait for an OpenDota parse job when re-downloading missing replays |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
-#### `dotacore.py archive copy` (alias: `cp`)
+#### `dotacore archive copy` (alias: `cp`)
 
 Copy or decompress one or all archived replays without modifying the archive store.
 
@@ -178,7 +181,7 @@ Copy or decompress one or all archived replays without modifying the archive sto
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
-| `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
+| `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ~/.dotacore/replays) |
 | `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override for this archive command |
 | `--match-id`, `--match`, `-m` | `ID_OR_URL` | — | Match ID or URL of the archived replay to copy |
 | `--all` | flag | `False` | Copy all archived replays to the target directory |
@@ -187,7 +190,7 @@ Copy or decompress one or all archived replays without modifying the archive sto
 | `--no-decompress` | flag | `False` | Copy compressed archive files as-is without decompressing to .dem |
 | `--force`, `-f` | flag | `False` | Overwrite existing replay files in the destination folder |
 
-#### `dotacore.py archive delete` (alias: `del`)
+#### `dotacore archive delete` (alias: `del`)
 
 Delete one match, one profile's matches, or all archived replays and prune empty folders.
 
@@ -196,14 +199,14 @@ Delete one match, one profile's matches, or all archived replays and prune empty
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
-| `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ./replays) |
+| `--archive-dir` | `DIR` | — | Root directory for archived replays and downloads.json (default: ~/.dotacore/replays) |
 | `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override for this archive command |
 | `--match-id`, `--match`, `-m` | `ID_OR_URL` | — | Match ID or URL of the archived replay to delete |
 | `--profile`, `-p` | `ID_OR_URL` | — | Delete all archived replays for this player Profile ID, Steam64 ID, or URL |
 | `--all` | flag | `False` | Delete all archived replays tracked in downloads.json |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
-### `dotacore.py credentials` (aliases: `cred`, `creds`, `auth`)
+### `dotacore credentials` (aliases: `cred`, `creds`, `auth`)
 
 Securely store, inspect, and delete API keys such as stratz_api_key and opendota_api_key using the OS keyring or an scrypt+Fernet encrypted vault.
 
@@ -213,18 +216,19 @@ Securely store, inspect, and delete API keys such as stratz_api_key and opendota
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--examples` | flag | — | Show usage examples alongside help output and exit (implies --help) |
 
 **Examples**
 
-```bash
-python dotacore.py credentials set stratz_api_key
-python dotacore.py credentials set stratz_api_key --backend vault
-python dotacore.py credentials status
-python dotacore.py credentials status --json
-python dotacore.py credentials delete stratz_api_key
-```
+| Command | Description |
+| --- | --- |
+| `dotacore credentials set stratz_api_key` | Store Stratz API key securely |
+| `dotacore credentials set stratz_api_key --backend vault` | Store Stratz API key in the encrypted local vault |
+| `dotacore credentials status` | Show redacted credential status |
+| `dotacore credentials status --json` | Show redacted credential status as JSON |
+| `dotacore credentials delete stratz_api_key` | Delete stored Stratz API key |
 
-#### `dotacore.py credentials set`
+#### `dotacore credentials set`
 
 Save a secret credential without exposing it on the command line or shell history.
 
@@ -243,7 +247,7 @@ Save a secret credential without exposing it on the command line or shell histor
 | `--backend` | choice (`auto`, `keyring`, `vault`) | `auto` | Storage backend: auto (OS keyring, else encrypted vault), keyring, or vault (default: auto) |
 | `--from-stdin` | flag | `False` | Read the secret value from standard input instead of prompting interactively |
 
-#### `dotacore.py credentials status`
+#### `dotacore credentials status`
 
 Display whether each credential is configured, its active source, and safe storage diagnostics.
 
@@ -255,7 +259,7 @@ Display whether each credential is configured, its active source, and safe stora
 | `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
 | `--json` | flag | `False` | Print output as machine-readable JSON (never includes raw secrets) |
 
-#### `dotacore.py credentials delete` (aliases: `del`, `rm`)
+#### `dotacore credentials delete` (aliases: `del`, `rm`)
 
 Remove a stored credential entry without affecting shell environment variables.
 
@@ -273,7 +277,7 @@ Remove a stored credential entry without affecting shell environment variables.
 | `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
 | `--backend` | choice (`all`, `keyring`, `vault`) | `all` | Backend to delete from: all, keyring, or vault (default: all) |
 
-### `dotacore.py config` (alias: `cfg`)
+### `dotacore config` (alias: `cfg`)
 
 Manage persistent non-secret DotaCore configuration stored in ~/.dotacore/config.yaml (powered by redu_config_manager).
 
@@ -283,17 +287,18 @@ Manage persistent non-secret DotaCore configuration stored in ~/.dotacore/config
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--examples` | flag | — | Show usage examples alongside help output and exit (implies --help) |
 
 **Examples**
 
-```bash
-python dotacore.py config list
-python dotacore.py config get api.provider
-python dotacore.py config set api.provider stratz
-python dotacore.py config unset api.provider
-```
+| Command | Description |
+| --- | --- |
+| `dotacore config list` | List all configuration keys and effective values |
+| `dotacore config get api.provider` | Show the active API provider setting |
+| `dotacore config set api.provider stratz` | Switch default API provider to Stratz |
+| `dotacore config unset api.provider` | Reset API provider back to its default |
 
-#### `dotacore.py config get`
+#### `dotacore config get`
 
 Display the effective value and active source (env, config, or default).
 
@@ -311,7 +316,7 @@ Display the effective value and active source (env, config, or default).
 | `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
-#### `dotacore.py config set`
+#### `dotacore config set`
 
 Save a setting in ~/.dotacore/config.yaml (or --config-path).
 
@@ -329,7 +334,7 @@ Save a setting in ~/.dotacore/config.yaml (or --config-path).
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
 
-#### `dotacore.py config unset` (aliases: `reset`, `delete`)
+#### `dotacore config unset` (aliases: `reset`, `delete`)
 
 Delete a key from ~/.dotacore/config.yaml without changing env vars.
 
@@ -346,7 +351,7 @@ Delete a key from ~/.dotacore/config.yaml without changing env vars.
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
 
-#### `dotacore.py config list` (alias: `ls`)
+#### `dotacore config list` (alias: `ls`)
 
 Show effective values, defaults, active source, and env var overrides.
 
@@ -358,7 +363,7 @@ Show effective values, defaults, active source, and env var overrides.
 | `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
-### `dotacore.py failover`
+### `dotacore failover`
 
 Connect a primary gaming PC to an always-on backup Windows machine over Tailscale/LAN so Dota 2 launches automatically after an unexpected shutdown.
 
@@ -369,22 +374,23 @@ Connect a primary gaming PC to an always-on backup Windows machine over Tailscal
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
 | `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--examples` | flag | — | Show usage examples alongside help output and exit (implies --help) |
 
 **Examples**
 
-```bash
-python dotacore.py failover setup
-python dotacore.py failover setup --role server
-python dotacore.py failover server --bind 100.64.0.2 --port 8765 --timeout 15
-python dotacore.py failover server --bind 100.64.0.2 --dry-run
-python dotacore.py failover send --target http://100.64.0.2:8765
-python dotacore.py failover send --target http://100.64.0.2:8765 --ready-mode dota
-python dotacore.py failover status --target http://100.64.0.2:8765
-python dotacore.py failover stand-down --target http://100.64.0.2:8765
-python dotacore.py failover reset --target http://100.64.0.2:8765
-```
+| Command | Description |
+| --- | --- |
+| `dotacore failover setup` | Run interactive failover setup wizard |
+| `dotacore failover setup --role server` | Configure backup server settings interactively |
+| `dotacore failover server --bind 100.64.0.2 --port 8765 --timeout 15` | Start backup failover server listening on Tailscale IP |
+| `dotacore failover server --bind 100.64.0.2 --dry-run` | Run failover server in dry-run mode without launching Dota 2 |
+| `dotacore failover send --target http://100.64.0.2:8765` | Send heartbeats from primary PC to backup server |
+| `dotacore failover send --target http://100.64.0.2:8765 --ready-mode dota` | Mark backup ready whenever Dota 2 is running |
+| `dotacore failover status --target http://100.64.0.2:8765` | Query current failover server status |
+| `dotacore failover stand-down --target http://100.64.0.2:8765` | Cancel an active ready countdown on the backup server |
+| `dotacore failover reset --target http://100.64.0.2:8765` | Clear a triggered failover latch back to idle |
 
-#### `dotacore.py failover server` (aliases: `standby`, `listen`)
+#### `dotacore failover server` (aliases: `standby`, `listen`)
 
 Start the authenticated HTTP dead-man switch listener on the backup machine.
 
@@ -406,7 +412,7 @@ Start the authenticated HTTP dead-man switch listener on the backup machine.
 | `--skip-auto-switch` | flag | `False` | Do not auto-switch mismatched Steam accounts at server startup (only report readiness) |
 | `--dry-run` | flag | `False` | Log and notify on trigger without actually launching Dota 2 |
 
-#### `dotacore.py failover send` (alias: `heartbeat`)
+#### `dotacore failover send` (alias: `heartbeat`)
 
 Monitor local Dota 2 state and send heartbeats; sends stand-down on clean exit.
 
@@ -423,7 +429,7 @@ Monitor local Dota 2 state and send heartbeats; sends stand-down on clean exit.
 | `--sender-id` | `NAME` | — | Identifier reported to the backup server (default: hostname) |
 | `--dota-log-path` | `PATH` | — | Custom path to Dota 2 game/dota/console.log for --ready-mode match |
 
-#### `dotacore.py failover status`
+#### `dotacore failover status`
 
 Fetch the sanitized failover server status snapshot via HMAC-authenticated GET /api/v1/status.
 
@@ -437,7 +443,7 @@ Fetch the sanitized failover server status snapshot via HMAC-authenticated GET /
 | `--target` | `URL` | — | Backup failover server URL (overrides failover.target_url) |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
-#### `dotacore.py failover stand-down`
+#### `dotacore failover stand-down`
 
 Send an authenticated stand-down request so the backup returns to idle.
 
@@ -452,7 +458,7 @@ Send an authenticated stand-down request so the backup returns to idle.
 | `--reason` | `TEXT` | `manual_cli` | Stand-down reason recorded by the backup server (default: manual_cli) |
 | `--sender-id` | `NAME` | — | Identifier reported to the backup server (default: hostname) |
 
-#### `dotacore.py failover reset`
+#### `dotacore failover reset`
 
 Send an authenticated reset request so the backup can become ready again.
 
@@ -467,7 +473,7 @@ Send an authenticated reset request so the backup can become ready again.
 | `--reason` | `TEXT` | `manual_reset` | Reset reason recorded by the backup server (default: manual_reset) |
 | `--sender-id` | `NAME` | — | Identifier reported to the backup server (default: hostname) |
 
-#### `dotacore.py failover setup` (aliases: `init`, `configure`)
+#### `dotacore failover setup` (aliases: `init`, `configure`)
 
 Guided macro that writes persistent failover settings to ~/.dotacore/config.yaml and stores failover_token / discord_webhook securely via CredentialManager. Leave any prompt empty to skip it.
 
@@ -481,7 +487,7 @@ Guided macro that writes persistent failover settings to ~/.dotacore/config.yaml
 | `--role` | choice (`server`, `send`, `both`) | — | Which side of failover to configure (prompts if omitted) |
 | `--backend` | choice (`auto`, `keyring`, `vault`) | `auto` | Secret storage backend for failover_token and discord_webhook (default: auto) |
 
-### `dotacore.py dota` (alias: `game`)
+### `dotacore dota` (alias: `game`)
 
 Manage and inspect the local Dota 2 client.
 
@@ -491,7 +497,7 @@ Manage and inspect the local Dota 2 client.
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
 
-#### `dotacore.py dota launch`
+#### `dotacore dota launch`
 
 Launch Dota 2 safely after checking display availability (Linux/Docker), executable existence, and OS permissions (for --launch-mode direct), or delegate launching to Steam via a steam:// URI.
 
@@ -500,6 +506,7 @@ Launch Dota 2 safely after checking display availability (Linux/Docker), executa
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
+| `--examples` | flag | — | Show usage examples alongside help output and exit (implies --help) |
 | `--launch-mode` | choice (`steam_uri`, `direct`) | `steam_uri` | How to launch Dota 2: Steam URI or direct executable (default: steam_uri) |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override (for --launch-mode direct) |
 | `--dota-launch-options` | `OPTS` | — | Raw Dota 2 launch options string passed to the game (quote it, e.g. "-novid -condebug"; outer whitespace is trimmed) |
@@ -507,15 +514,15 @@ Launch Dota 2 safely after checking display availability (Linux/Docker), executa
 
 **Examples**
 
-```bash
-python dotacore.py dota launch
-python dotacore.py dota launch --launch-mode direct
-python dotacore.py dota launch --launch-mode direct --dota-path "D:/SteamLibrary/steamapps/common/dota 2 beta"
-python dotacore.py dota launch --dota-launch-options "-novid -condebug"
-python dotacore.py dota launch --steam-id 86745124
-```
+| Command | Description |
+| --- | --- |
+| `dotacore dota launch` | Launch Dota 2 via Steam URI |
+| `dotacore dota launch --launch-mode direct` | Launch Dota 2 executable directly |
+| `dotacore dota launch --launch-mode direct --dota-path "D:/SteamLibrary/steamapps/common/dota 2 beta"` | Launch Dota 2 directly from a custom install directory |
+| `dotacore dota launch --dota-launch-options "-novid -condebug"` | Pass custom launch options to Dota 2 |
+| `dotacore dota launch --steam-id 86745124` | Verify or switch Steam account before launching |
 
-#### `dotacore.py dota status`
+#### `dotacore dota status`
 
 Inspect local Dota 2 running state, install path, actual on-disk size, version/build metadata, and the currently logged-in (or last logged-in) Steam profile.
 
@@ -524,30 +531,31 @@ Inspect local Dota 2 running state, install path, actual on-disk size, version/b
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
+| `--examples` | flag | — | Show usage examples alongside help output and exit (implies --help) |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override |
 | `--json` | flag | `False` | Print output as machine-readable JSON |
 
 **Examples**
 
-```bash
-python dotacore.py dota status
-python dotacore.py dota status --json
-python dotacore.py dota status --dota-path "D:/SteamLibrary/steamapps/common/dota 2 beta"
-```
+| Command | Description |
+| --- | --- |
+| `dotacore dota status` | Show local Dota 2 and Steam profile status |
+| `dotacore dota status --json` | Print Dota 2 status as JSON |
+| `dotacore dota status --dota-path "D:/SteamLibrary/steamapps/common/dota 2 beta"` | Inspect a Dota 2 installation at a custom path |
 
 ## Examples
 
-```bash
-python dotacore.py -m 9032315904
-python dotacore.py -m 9032315904 --expanded-scoreboard
-python dotacore.py -m 9032315904 --download-replay
-python dotacore.py -m https://www.dotabuff.com/matches/9032315904 --expanded-scoreboard --download-replay
-python dotacore.py -m 9032315904 --download-replay -o ./my_replays --keep-archive
-python dotacore.py -p 86745124 --limit 10 --offset 0
-python dotacore.py --watch --auto-accept-match
-python dotacore.py dota launch
-python dotacore.py dota status
-```
+| Command | Description |
+| --- | --- |
+| `dotacore -m 9032315904` | Show match overview card |
+| `dotacore -m 9032315904 --expanded-scoreboard` | Show match overview card with 10-player scoreboard |
+| `dotacore -m 9032315904 --download-replay` | Download and decompress replay into Dota 2's replays folder |
+| `dotacore -m https://www.dotabuff.com/matches/9032315904 --expanded-scoreboard --download-replay` | Look up a match URL, show scoreboard, and download replay |
+| `dotacore -m 9032315904 --download-replay -o ./my_replays --keep-archive` | Save replay to a custom folder and keep the compressed archive |
+| `dotacore -p 86745124 --limit 10 --offset 0` | List recent matches for a player profile with pagination |
+| `dotacore --watch --auto-accept-match` | Monitor console.log and auto-accept found matches |
+| `dotacore dota launch` | Launch Dota 2 via Steam URI |
+| `dotacore dota status` | Show local Dota 2 and Steam profile status |
 
 ## Exit Codes
 

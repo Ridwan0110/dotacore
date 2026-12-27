@@ -25,7 +25,7 @@ This file documents all the variables (including environment) that is used as co
 
 ## Optional Environment Variables
 - `DOTACORE_API_PROVIDER`: One-shot runtime override for `api.provider` (`opendota` or `stratz`)
-- `DOTACORE_CONFIG_DIR`: Directory containing DotaCore user config and encrypted credentials vault (default: `~/.dotacore`)
+- `DOTACORE_CONFIG_DIR`: Directory containing DotaCore user config, encrypted credentials vault, API constants cache (`cache/`), and default replay archive (`replays/`) (default: `~/.dotacore`)
 - `DOTACORE_CONFIG_FILE`: Explicit path override for the user config file (default: `~/.dotacore/config.yaml`)
 - `DOTACORE_CREDENTIALS_FILE`: Explicit path override for the encrypted credentials vault (default: `~/.dotacore/credentials.enc.json`)
 - `DOTACORE_DISCORD_WEBHOOK`: Optional Discord webhook URL notified when failover launches Dota 2 (runtime override over stored `discord_webhook`)

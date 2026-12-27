@@ -1,7 +1,7 @@
 # Backend Capabilities
 
 > **Auto-generated file — do not edit manually.**  
-> Source of truth: `@capability` annotations on `backend.service.DotaCoreService` and declarations in `frontend.registry`.  
+> Source of truth: `@capability` annotations on `dotacore.backend.service.DotaCoreService` and declarations in `dotacore.frontend.registry`.  
 > Regenerate with: `python scripts/generate_capabilities.py`
 
 This document tracks all **implemented** backend capabilities, their Python API signatures, runtime prerequisites, and coverage across registered frontends.

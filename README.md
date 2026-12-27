@@ -21,10 +21,18 @@ An extensible Python toolkit and companion app for Dota 2 that features match sc
 
 Ensure you have Python 3.11+ installed.
 
-> **Note:** Modern Dota 2 replays use Zstandard (`zstd`) compression (even though Valve keeps the `.dem.bz2` filename). Python 3.14+ includes `compression.zstd` in the standard library; on Python 3.11–3.13, `requirements.txt` automatically installs the `zstandard` package.
+> **Note:** Modern Dota 2 replays use Zstandard (`zstd`) compression (even though Valve keeps the `.dem.bz2` filename). Python 3.14+ includes `compression.zstd` in the standard library; on Python 3.11–3.13, installing the wheel automatically installs the `zstandard` package.
+
+Install from a GitHub Release wheel (recommended — installs the `dotacore` CLI command, e.g. `dotacore.exe` on Windows):
 
 ```bash
-pip install -r requirements.txt
+pip install https://github.com/Ridwan0110/dotacore/releases/latest/download/dotacore-0.7.0-py3-none-any.whl
+```
+
+From a cloned repository:
+
+```bash
+pip install -e ".[dev]"
 ```
 
 ## Usage
@@ -32,7 +40,8 @@ pip install -r requirements.txt
 Run with no arguments to view all flags and aliases:
 
 ```bash
-python dotacore.py
+dotacore
+# or: python -m dotacore
 ```
 
 ### Match Lookup & Replays
@@ -90,20 +99,20 @@ Optional watch/auto-accept flags:
 
 #### Archiving Profile Matches (`archive`)
 
-Periodically monitor a player profile's recent matches (runs immediately at startup and every 6 hours by default), download available replays as compressed archives into `./replays/<profile_id>/<match_id>/` (to save disk space, without copying into Dota 2), and index them in `./replays/downloads.json`:
+Periodically monitor a player profile's recent matches (runs immediately at startup and every 6 hours by default), download available replays as compressed archives into `~/.dotacore/replays/<profile_id>/<match_id>/` (to save disk space, without copying into Dota 2), and index them in `~/.dotacore/replays/downloads.json`:
 
 ```bash
-python dotacore.py archive -p 86745124 --watch
-python dotacore.py archive -p 86745124 --watch --archive-interval 6 --limit 15 --no-parse
+dotacore archive -p 86745124 --watch
+dotacore archive -p 86745124 --watch --archive-interval 6 --limit 15 --no-parse
 ```
 
-Running `python dotacore.py archive` with no arguments shows the `archive` help menu.
+Running `dotacore archive` with no arguments shows the `archive` help menu.
 
-Later, when running `python dotacore.py -m <match_id> --download-replay`, DotaCore checks `downloads.json` first and decompresses/copies from your local compressed archive into Dota 2 instead of re-downloading from Valve's CDN (keeping the archive intact; pass `--force` to bypass).
+Later, when running `dotacore -m <match_id> --download-replay`, DotaCore checks `downloads.json` first and decompresses/copies from your local compressed archive into Dota 2 instead of re-downloading from Valve's CDN (keeping the archive intact; pass `--force` to bypass).
 
 Optional archive watch flags:
 - `--archive-interval <hours>`: hours between archive scans (default: `6`).
-- `--archive-dir <dir>`: root directory for archived replays and `downloads.json` (default: `./replays`).
+- `--archive-dir <dir>`: root directory for archived replays and `downloads.json` (default: `~/.dotacore/replays`).
 - `--limit <n>`: recent matches to scan per cycle (default: `10`).
 - `--no-parse`: skip OpenDota parse requests when replay coordinates are missing.
 
@@ -114,17 +123,17 @@ Optional session-only filter flags (combine with AND; repeatable flags use OR wi
 - `--min-kills <n>` / `--max-deaths <n>` / `--min-assists <n>` / `--min-kda <ratio>` / `--max-score-diff <n>`
 - `--min-gpm <n>` / `--min-xpm <n>` / `--min-net-worth <n>` / `--min-last-hits <n>`
 
-Manage locally archived replays with `archive` subcommands (aliases: `archives`, `replay`, `replays`; defaults to `./replays`, or pass `--archive-dir <dir>`):
+Manage locally archived replays with `archive` subcommands (aliases: `archives`, `replay`, `replays`; defaults to `~/.dotacore/replays`, or pass `--archive-dir <dir>`):
 
 ```bash
-python dotacore.py archive list [--profile <id_or_url>] [--json]  # alias: ls
-python dotacore.py archive check [--json]
-python dotacore.py archive repair [--no-parse] [--json]
-python dotacore.py archive copy --match-id <match_id>
-python dotacore.py archive copy --all [--no-decompress] [--force]
-python dotacore.py archive delete --match-id <match_id> [--json]  # alias: del
-python dotacore.py archive delete --profile <id_or_url> [--json]
-python dotacore.py archive delete --all [--json]
+dotacore archive list [--profile <id_or_url>] [--json]  # alias: ls
+dotacore archive check [--json]
+dotacore archive repair [--no-parse] [--json]
+dotacore archive copy --match-id <match_id>
+dotacore archive copy --all [--no-decompress] [--force]
+dotacore archive delete --match-id <match_id> [--json]  # alias: del
+dotacore archive delete --profile <id_or_url> [--json]
+dotacore archive delete --all [--json]
 ```
 
 > **Note:** On Windows, auto-accept uses stdlib `ctypes` (no extra dependencies) and verifies Dota 2 is in the foreground before sending `Enter`. On Linux it uses `xdotool` (X11); on macOS it uses `osascript` (requires Accessibility permission).
@@ -133,8 +142,8 @@ python dotacore.py archive delete --all [--json]
 
 DotaCore ships as a minimal multi-stage non-root Alpine image (`ghcr.io/ridwan0110/dotacore:latest`) using Python 3.14 (stdlib `compression.zstd`). It stores persistent state in two locations:
 
-- `/data/replays` — downloaded/archived replays and `downloads.json`
-- `/config` — `config.yaml` and the encrypted credentials vault (`credentials.enc.json`, set via `DOTACORE_CONFIG_DIR=/config`)
+- `/config` — `config.yaml`, the encrypted credentials vault (`credentials.enc.json`), and API constants `cache/` (set via `DOTACORE_CONFIG_DIR=/config`)
+- `/config/replays` — downloaded/archived replays and `downloads.json`
 
 ### Docker Compose (Recommended)
 
@@ -155,7 +164,7 @@ docker compose up -d
 ```
 
 - **Switch to local build**: Comment out `image:` (or keep it as a tag) and uncomment the `build:` block in `docker-compose.yml`, then run `docker compose build`.
-- **Switch to bind mounts**: In `docker-compose.yml`, comment out the two named volume lines (`dotacore_replays`, `dotacore_config`) and uncomment the `./replays:/data/replays` and `./config:/config` lines. On Linux, uncomment `user: "${UID:-1000}:${GID:-1000}"` if your host UID/GID differs from `1000`.
+- **Switch to bind mounts**: In `docker-compose.yml`, comment out the two named volume lines (`dotacore_config`, `dotacore_replays`) and uncomment the `./config:/config` and `./replays:/config/replays` lines. On Linux, uncomment `user: "${UID:-1000}:${GID:-1000}"` if your host UID/GID differs from `1000`.
 
 ### Docker Run
 
@@ -163,8 +172,8 @@ Using named Docker volumes (works out of the box as the non-root `dotacore` user
 
 ```bash
 docker run --rm \
-  -v dotacore_replays:/data/replays \
   -v dotacore_config:/config \
+  -v dotacore_replays:/config/replays \
   ghcr.io/ridwan0110/dotacore:latest -m 9032315904 --download-replay
 ```
 
@@ -173,8 +182,8 @@ Using host bind mounts (add `--user "$(id -u):$(id -g)"` on Linux if your UID di
 ```bash
 docker run --rm \
   --user "$(id -u):$(id -g)" \
-  -v "$(pwd)/replays:/data/replays" \
   -v "$(pwd)/config:/config" \
+  -v "$(pwd)/replays:/config/replays" \
   ghcr.io/ridwan0110/dotacore:latest -m 9032315904 --download-replay
 ```
 
@@ -192,8 +201,15 @@ docker run --rm -it \
 To run the full unit and integration test suite:
 
 ```bash
-pip install -r requirements-dev.txt
+pip install -e ".[dev]"
 pytest
+```
+
+## Building the Wheel
+
+```bash
+python -m build
+twine check dist/*
 ```
 
 ## Disclaimer
