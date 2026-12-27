@@ -37,7 +37,7 @@ class WatchEngine:
     Coordinates one or more WatchTask instances on a shared monotonic schedule.
 
     Keeps normal CLI invocations single-shot; only runs continuously when
-    explicitly started (e.g., via `--watch`).
+    started by continuous commands such as `archive`, `dota auto-accept`, and `failover`.
     """
 
     def __init__(

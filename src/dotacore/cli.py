@@ -5,8 +5,8 @@ DotaCore - Application Launcher
 A non-interactive CLI utility to look up match overview cards, 10-player
 scoreboards, player match histories, and download/decompress Dota 2 match
 replays directly from Valve CDN servers into the Dota 2 replays folder.
-Supports plug-and-play frontends (CLI, future TUI/Web/GUI) and an explicit
---watch loop for background tasks such as `archive` and `dota auto-accept`.
+Supports plug-and-play frontends (CLI, future TUI/Web/GUI) and the shared
+WatchEngine loop for continuous tasks such as `archive` and `dota auto-accept`.
 """
 
 from __future__ import annotations
@@ -223,8 +223,8 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
         parents=[archive_dir_parent, examples_parent],
         help="Archive profile replays or manage locally archived replays",
         description=(
-            "Start background replay archiving with `-p <id> --watch`, "
-            "or manage locally archived replays via list/check/repair/copy."
+            "Start continuous background replay archiving with `-p <id>`, "
+            "or manage locally archived replays via list/check/repair/copy/delete."
         ),
         epilog=format_epilog("archive") if include_examples else None,
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -240,32 +240,27 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
         help="Player Profile ID, Steam64 ID, or URL to monitor and archive",
     )
     archive_watch_group.add_argument(
-        "--watch",
-        action="store_true",
-        help="Enable continuous watch loop mode to archive replays at startup and on interval (requires --profile)",
-    )
-    archive_watch_group.add_argument(
         "--archive-interval",
         metavar="HOURS",
         type=float,
         default=None,
-        help=f"Hours between archive checks (default: {ARCHIVE_INTERVAL_HOURS_DEFAULT:g}; requires --watch)",
+        help=f"Hours between archive checks (default: {ARCHIVE_INTERVAL_HOURS_DEFAULT:g}; requires --profile)",
     )
     archive_watch_group.add_argument(
         "--limit",
         metavar="N",
         type=int,
         default=None,
-        help=f"Number of recent matches to scan per cycle (default: {ARCHIVE_MATCH_LIMIT_DEFAULT}; requires --watch)",
+        help=f"Number of recent matches to scan per cycle (default: {ARCHIVE_MATCH_LIMIT_DEFAULT}; requires --profile)",
     )
     archive_watch_group.add_argument(
         "--no-parse",
         action="store_true",
-        help="Do not request/wait for an OpenDota parse job if replay info is missing (requires --watch)",
+        help="Do not request/wait for an OpenDota parse job if replay info is missing (requires --profile)",
     )
 
     archive_filter_group = archive_parser.add_argument_group(
-        "archiving filters (session only; require --watch)"
+        "archiving filters (session only; require --profile)"
     )
     archive_filter_group.add_argument(
         "--result",
@@ -1082,20 +1077,15 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
         help="Monitor Dota 2 console.log and auto-accept found matches",
         description=(
             "Tail Dota 2's game/dota/console.log (requires -condebug) and automatically "
-            "focus Dota 2 and press Enter when a match is found. Requires --watch."
+            "focus Dota 2 and press Enter when a match is found. Runs continuously."
         ),
         epilog=format_epilog("dota auto-accept") if include_examples else None,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     dota_auto_accept_parser.add_argument(
-        "--watch",
-        action="store_true",
-        help="Enable continuous watch loop mode required to monitor console.log",
-    )
-    dota_auto_accept_parser.add_argument(
         "--restore-focus",
         action="store_true",
-        help="Restore focus to the previous window after match accept is confirmed (requires --watch)",
+        help="Restore focus to the previous window after match accept is confirmed",
     )
     dota_auto_accept_parser.add_argument(
         "--dry-run",
@@ -1161,18 +1151,6 @@ def _validate_player_args(parser: argparse.ArgumentParser, args: argparse.Namesp
 
     if args.profile_id is None:
         parser.error("--profile is required for 'dotacore player'.")
-
-
-def _validate_dota_auto_accept_args(
-    parser: argparse.ArgumentParser,
-    args: argparse.Namespace,
-) -> None:
-    """Validate flag combinations for `dotacore dota auto-accept`."""
-    if not args.watch:
-        parser.error(
-            "--watch is required for 'dotacore dota auto-accept'. "
-            "Run: dotacore dota auto-accept --watch"
-        )
 
 
 def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
@@ -1538,7 +1516,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         active_filter_flags = _collect_archive_filter_flags(args)
 
         if archive_action is None:
-            has_watch = bool(getattr(args, "watch", False))
             profile_val = getattr(args, "profile_id", None)
             interval_val = getattr(args, "archive_interval", None)
             limit_val = getattr(args, "limit", None)
@@ -1546,7 +1523,6 @@ def main(argv: Optional[List[str]] = None) -> int:
 
             has_any_archive_arg = any(
                 (
-                    has_watch,
                     profile_val is not None,
                     interval_val is not None,
                     limit_val is not None,
@@ -1563,35 +1539,25 @@ def main(argv: Optional[List[str]] = None) -> int:
                     parser.print_help()
                 return 0
 
-            if profile_val is not None and not has_watch:
+            if active_filter_flags and profile_val is None:
                 parser.error(
-                    "--profile requires --watch to start archiving. "
-                    "Run: dotacore archive -p <profile_id> --watch"
-                )
-            if has_watch and profile_val is None:
-                parser.error(
-                    "--watch requires --profile to start archiving. "
-                    "Run: dotacore archive -p <profile_id> --watch"
-                )
-            if active_filter_flags and not has_watch:
-                parser.error(
-                    f"{', '.join(active_filter_flags)} require --watch and --profile."
+                    f"{', '.join(active_filter_flags)} require --profile."
                 )
             _validate_non_negative_filter_values(parser, args)
             if interval_val is not None:
-                if not has_watch:
-                    parser.error("--archive-interval requires --watch and --profile.")
+                if profile_val is None:
+                    parser.error("--archive-interval requires --profile.")
                 if interval_val <= 0:
                     parser.error("--archive-interval must be greater than 0.")
             if limit_val is not None:
-                if not has_watch:
-                    parser.error("--limit requires --watch and --profile.")
+                if profile_val is None:
+                    parser.error("--limit requires --profile.")
                 if limit_val < 1:
                     parser.error("--limit must be at least 1.")
-            if no_parse_val and not has_watch:
-                parser.error("--no-parse requires --watch and --profile.")
-            if archive_dir_path is not None and not has_watch:
-                parser.error("--archive-dir requires an archive action or --profile --watch.")
+            if no_parse_val and profile_val is None:
+                parser.error("--no-parse requires --profile.")
+            if archive_dir_path is not None and profile_val is None:
+                parser.error("--archive-dir requires an archive action or --profile.")
 
             ui = TerminalUI()
             service = DotaCoreService(provider_name=selected_provider)
@@ -1644,14 +1610,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
             return runner.run()
 
-        # Guard watch-only flags when a leaf action (list/check/repair/copy) is selected.
+        # Guard archiving-only flags when a leaf action (list/check/repair/copy/delete) is selected.
         if active_filter_flags:
             parser.error(
                 f"Filter flag(s) {', '.join(active_filter_flags)} cannot be used with "
                 f"'archive {archive_action}'."
             )
-        if getattr(args, "watch", False):
-            parser.error(f"--watch cannot be used with 'archive {archive_action}'.")
         if getattr(args, "archive_interval", None) is not None:
             parser.error(f"--archive-interval cannot be used with 'archive {archive_action}'.")
         if getattr(args, "limit", None) is not None:
@@ -1831,7 +1795,6 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 0
 
         if dota_action in ("auto-accept", "accept"):
-            _validate_dota_auto_accept_args(parser, args)
             selected_dota_path = Path(args.dota_path) if args.dota_path else None
             ui = TerminalUI()
             service = DotaCoreService(

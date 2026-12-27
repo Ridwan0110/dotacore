@@ -51,8 +51,6 @@ def test_every_example_parses_and_validates(command_key: str, example):
         cli._validate_match_args(parser, args)
     elif getattr(args, "command", None) in ("player", "profile"):
         cli._validate_player_args(parser, args)
-    elif getattr(args, "command", None) in ("dota", "game") and getattr(args, "dota_command", None) in ("auto-accept", "accept"):
-        cli._validate_dota_auto_accept_args(parser, args)
     else:
         cli._validate_args(parser, args)
     assert example.description.strip(), f"Example missing description: {example.full_command}"
@@ -78,7 +76,7 @@ def test_default_help_omits_examples(capsys):
         (["match", "--help", "--examples"], "dotacore match -m 9032315904 --download-replay"),
         (["player", "--examples"], "dotacore player -p 86745124"),
         (["profile", "--examples"], "dotacore profile -p https://www.opendota.com/players/86745124"),
-        (["archive", "--examples"], "dotacore archive -p 86745124 --watch"),
+        (["archive", "--examples"], "dotacore archive -p 86745124"),
         (["archive", "--help", "--examples"], "dotacore archive list"),
         (["credentials", "--examples"], "dotacore credentials set stratz_api_key"),
         (["config", "--examples"], "dotacore config set api.provider stratz"),
@@ -86,8 +84,8 @@ def test_default_help_omits_examples(capsys):
         (["dota", "launch", "--examples"], "dotacore dota launch --launch-mode direct"),
         (["game", "launch", "--examples"], "dotacore dota launch --steam-id 86745124"),
         (["dota", "status", "--examples"], "dotacore dota status --json"),
-        (["dota", "auto-accept", "--examples"], "dotacore dota auto-accept --watch --restore-focus"),
-        (["game", "accept", "--examples"], "dotacore dota accept --watch --dry-run"),
+        (["dota", "auto-accept", "--examples"], "dotacore dota auto-accept --restore-focus"),
+        (["game", "accept", "--examples"], "dotacore dota accept --dry-run"),
     ],
 )
 def test_examples_flag_prints_help_with_examples_and_exits_zero(argv, expected_snippet, capsys):
@@ -106,7 +104,7 @@ def test_examples_flag_never_executes_command(capsys):
         out_root = capsys.readouterr().out
         assert "Examples:" in out_root
 
-        assert cli.main(["archive", "-p", "86745124", "--watch", "--examples"]) == 0
+        assert cli.main(["archive", "-p", "86745124", "--examples"]) == 0
         out_arch = capsys.readouterr().out
         assert "Examples:" in out_arch
 

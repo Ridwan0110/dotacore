@@ -96,7 +96,7 @@ class FilterResult:
 @dataclass(frozen=True)
 class ArchiveFilterConfig:
     """
-    Filter criteria applied during an `archive -p <id> --watch` session.
+    Filter criteria applied during an `archive -p <id>` session.
 
     All specified filters combine with logical AND; repeatable tuple filters
     (`hero_ids`, `game_mode_ids`, `exclude_game_mode_ids`, `lobby_type_ids`)

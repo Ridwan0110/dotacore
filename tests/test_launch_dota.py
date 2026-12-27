@@ -130,10 +130,10 @@ def test_dota_path_is_standalone_runtime_override(tmp_path: Path, capsys):
     assert exc_info.value.code == 2
     assert "invalid choice:" in capsys.readouterr().err
 
-    # --dota-path accepted on `dota auto-accept --watch`
+    # --dota-path accepted on `dota auto-accept`
     with patch("dotacore.cli.MatchWatchRunner") as mock_runner_cls:
         mock_runner_cls.return_value.run.return_value = 0
-        assert dotacore.main(["dota", "auto-accept", "--watch", "--dota-path", str(tmp_path)]) == 0
+        assert dotacore.main(["dota", "auto-accept", "--dota-path", str(tmp_path)]) == 0
     assert mock_runner_cls.call_args.kwargs["service"].dota_path == tmp_path.resolve()
 
 

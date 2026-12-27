@@ -256,9 +256,9 @@ def test_run_archive_cycle_short_circuits_before_parse_and_download(tmp_path: Pa
 
 
 def test_cli_archive_filter_validation_and_dispatch(tmp_path: Path):
-    # Filters require --watch
+    # Filters require --profile
     with pytest.raises(SystemExit) as exc:
-        dotacore.main(["archive", "-p", "123", "--result", "win"])
+        dotacore.main(["archive", "--result", "win"])
     assert exc.value.code == 2
 
     # Filters rejected on leaf commands
@@ -268,12 +268,12 @@ def test_cli_archive_filter_validation_and_dispatch(tmp_path: Path):
 
     # Negative numeric value rejected
     with pytest.raises(SystemExit) as exc:
-        dotacore.main(["archive", "-p", "123", "--watch", "--min-gpm", "-5"])
+        dotacore.main(["archive", "-p", "123", "--min-gpm", "-5"])
     assert exc.value.code == 2
 
     # Invalid --since date rejected
     with pytest.raises(SystemExit) as exc:
-        dotacore.main(["archive", "-p", "123", "--watch", "--since", "bad-date"])
+        dotacore.main(["archive", "-p", "123", "--since", "bad-date"])
     assert exc.value.code == 2
 
     # Valid repeatable + Tier 1 + Tier 2 dispatch
@@ -286,7 +286,6 @@ def test_cli_archive_filter_validation_and_dispatch(tmp_path: Path):
                 "archive",
                 "-p",
                 "386771075",
-                "--watch",
                 "--archive-dir",
                 str(tmp_path),
                 "--result",

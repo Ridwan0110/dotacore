@@ -39,7 +39,7 @@ EXAMPLES_BY_COMMAND: Dict[str, Tuple[CLIExample, ...]] = {
             "List recent matches for a player profile with pagination",
         ),
         CLIExample(
-            "dota auto-accept --watch",
+            "dota auto-accept",
             "Monitor console.log and auto-accept found matches",
         ),
         CLIExample("dota launch", "Launch Dota 2 via Steam URI"),
@@ -76,13 +76,13 @@ EXAMPLES_BY_COMMAND: Dict[str, Tuple[CLIExample, ...]] = {
         ),
     ),
     "archive": (
-        CLIExample("archive -p 86745124 --watch", "Start background replay archiving for a profile"),
+        CLIExample("archive -p 86745124", "Start background replay archiving for a profile"),
         CLIExample(
-            "archive -p 86745124 --watch --result win --lobby-type ranked --min-kda 3",
+            "archive -p 86745124 --result win --lobby-type ranked --min-kda 3",
             "Archive only ranked wins with KDA >= 3",
         ),
         CLIExample(
-            "archive -p 86745124 --watch --archive-interval 6 --limit 15",
+            "archive -p 86745124 --archive-interval 6 --limit 15",
             "Scan the 15 most recent matches every 6 hours",
         ),
         CLIExample("archive list", "List all archived replays"),
@@ -165,17 +165,17 @@ EXAMPLES_BY_COMMAND: Dict[str, Tuple[CLIExample, ...]] = {
         ),
     ),
     "dota auto-accept": (
-        CLIExample("dota auto-accept --watch", "Monitor console.log and auto-accept found matches"),
+        CLIExample("dota auto-accept", "Monitor console.log and auto-accept found matches"),
         CLIExample(
-            "dota auto-accept --watch --restore-focus",
+            "dota auto-accept --restore-focus",
             "Return focus to the previous window after match accept is confirmed",
         ),
         CLIExample(
-            "dota accept --watch --dry-run",
+            "dota accept --dry-run",
             "Preview auto-accept actions without changing focus or sending keys (alias: accept)",
         ),
         CLIExample(
-            'dota auto-accept --watch --dota-log-path "./console.log"',
+            'dota auto-accept --dota-log-path "./console.log"',
             "Monitor a custom console.log path for offline testing",
         ),
     ),

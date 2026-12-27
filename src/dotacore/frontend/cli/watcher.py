@@ -1,4 +1,4 @@
-"""CLI runner for DotaCore's explicit --watch background task loop."""
+"""CLI runner for DotaCore's shared WatchEngine background task loop."""
 
 from __future__ import annotations
 
@@ -159,7 +159,7 @@ class MatchWatchRunner:
         if not tasks:
             self.ui.print_warning(
                 "Watch mode started with no tasks enabled. "
-                "Run `dota auto-accept --watch` or `archive -p <profile_id> --watch`."
+                "Run `dota auto-accept` or `archive -p <profile_id>`."
             )
             return 1
 

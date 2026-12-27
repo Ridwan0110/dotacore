@@ -50,7 +50,7 @@ def test_archive_help_and_validation(capsys):
     out = capsys.readouterr().out
     assert "list" in out
     assert "ls" in out
-    assert "--watch" in out
+    assert "--watch" not in out
     assert "Examples:" not in out
     assert "--examples" in out
 
@@ -71,19 +71,14 @@ def test_archive_help_and_validation(capsys):
         assert "list" in capsys.readouterr().out
 
     with pytest.raises(SystemExit) as exc:
-        dotacore.main(["archive", "-p", "386771075"])
-    assert exc.value.code == 2
-    assert "--profile requires --watch" in capsys.readouterr().err
-
-    with pytest.raises(SystemExit) as exc:
         dotacore.main(["archive", "--watch"])
     assert exc.value.code == 2
-    assert "--watch requires --profile" in capsys.readouterr().err
+    assert "unrecognized arguments" in capsys.readouterr().err
 
     with pytest.raises(SystemExit) as exc:
-        dotacore.main(["archive", "--watch", "list"])
+        dotacore.main(["archive", "--result", "win"])
     assert exc.value.code == 2
-    assert "--watch cannot be used with 'archive list'" in capsys.readouterr().err
+    assert "--result require --profile" in capsys.readouterr().err
 
     with pytest.raises(SystemExit) as exc:
         dotacore.main(["archive", "copy"])
@@ -107,7 +102,6 @@ def test_archive_watch_dispatches_runner(tmp_path: Path):
                 "archive",
                 "-p",
                 "386771075",
-                "--watch",
                 "--archive-interval",
                 "3.5",
                 "--limit",

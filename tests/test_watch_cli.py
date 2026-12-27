@@ -19,18 +19,17 @@ def test_version_flag_prints_app_version(capsys):
         assert out == f"DotaCore {APP_VERSION}"
 
 
-def test_auto_accept_without_watch_errors(capsys):
-    with pytest.raises(SystemExit) as exc_info:
-        dotacore.main(["dota", "auto-accept"])
-    assert exc_info.value.code == 2
-    stderr = capsys.readouterr().err
-    assert "--watch is required for 'dotacore dota auto-accept'" in stderr
-
-    with pytest.raises(SystemExit) as exc_info:
-        dotacore.main(["dota", "accept"])
-    assert exc_info.value.code == 2
-    stderr = capsys.readouterr().err
-    assert "--watch is required for 'dotacore dota auto-accept'" in stderr
+def test_watch_flag_rejected_on_all_commands(capsys):
+    for argv in (
+        ["--watch"],
+        ["dota", "auto-accept", "--watch"],
+        ["dota", "accept", "--watch"],
+        ["archive", "-p", "86745124", "--watch"],
+    ):
+        with pytest.raises(SystemExit) as exc_info:
+            dotacore.main(argv)
+        assert exc_info.value.code == 2
+        assert "unrecognized arguments" in capsys.readouterr().err
 
 
 def test_old_top_level_watch_flags_rejected(capsys):
@@ -84,13 +83,11 @@ def test_unknown_flag_errors(capsys):
         (["player", "-p", "86745124", "--offset", "-1"], "--offset must be 0 or greater"),
         (["player", "--provider", "stratz"], "--profile is required for 'dotacore player'"),
         (["--archive-dir", "store"], "invalid choice: 'store'"),
-        (["archive", "-p", "86745124"], "--profile requires --watch"),
-        (["archive", "--watch"], "--watch requires --profile"),
-        (["archive", "--watch", "-p", "86745124", "--archive-interval", "0"], "--archive-interval must be greater than 0"),
-        (["archive", "--archive-interval", "3"], "--archive-interval requires --watch"),
-        (["archive", "--limit", "5"], "--limit requires --watch"),
-        (["archive", "--no-parse"], "--no-parse requires --watch"),
-        (["archive", "--archive-dir", "store"], "--archive-dir requires an archive action or --profile --watch"),
+        (["archive", "-p", "86745124", "--archive-interval", "0"], "--archive-interval must be greater than 0"),
+        (["archive", "--archive-interval", "3"], "--archive-interval requires --profile"),
+        (["archive", "--limit", "5"], "--limit requires --profile"),
+        (["archive", "--no-parse"], "--no-parse requires --profile"),
+        (["archive", "--archive-dir", "store"], "--archive-dir requires an archive action or --profile"),
     ],
 )
 def test_cli_flag_validation_errors(argv: list[str], expected_msg: str, capsys):
@@ -166,7 +163,6 @@ def test_main_dispatches_dota_auto_accept_and_accept_alias(tmp_path: Path):
             [
                 "dota",
                 "auto-accept",
-                "--watch",
                 "--restore-focus",
                 "--dry-run",
                 "--dota-log-path",
@@ -186,7 +182,7 @@ def test_main_dispatches_dota_auto_accept_and_accept_alias(tmp_path: Path):
 
     with patch("dotacore.cli.MatchWatchRunner") as mock_runner_cls:
         mock_runner_cls.return_value.run.return_value = 0
-        code = dotacore.main(["game", "accept", "--watch", "--dry-run"])
+        code = dotacore.main(["game", "accept", "--dry-run"])
         assert code == 0
         kwargs = mock_runner_cls.call_args.kwargs
         assert kwargs["auto_accept_match"] is True
@@ -194,7 +190,7 @@ def test_main_dispatches_dota_auto_accept_and_accept_alias(tmp_path: Path):
         assert kwargs["restore_focus_on_match_accept"] is False
 
 
-def test_main_dispatches_archive_watch_subcommand(tmp_path: Path):
+def test_main_dispatches_archive_subcommand(tmp_path: Path):
     archive_dir = tmp_path / "store"
 
     with patch("dotacore.cli.MatchWatchRunner") as mock_runner_cls, patch("dotacore.cli.launch_ui") as mock_launch:
@@ -204,7 +200,6 @@ def test_main_dispatches_archive_watch_subcommand(tmp_path: Path):
                 "archive",
                 "-p",
                 "86745124",
-                "--watch",
                 "--archive-interval",
                 "3.5",
                 "--archive-dir",

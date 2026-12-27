@@ -59,9 +59,17 @@ def test_collect_cli_spec_captures_groups_and_aliases():
         for group in auto_accept_cmd["groups"]
         for arg in group["arguments"]
     }
-    assert "--watch" in auto_args["watch"]["flags"]
+    assert "watch" not in auto_args
     assert "--restore-focus" in auto_args["restore_focus"]["flags"]
     assert "--dry-run" in auto_args["dry_run"]["flags"]
+
+    archive_cmd = next(cmd for cmd in spec["subcommands"] if cmd["name"] == "archive")
+    archive_args = {
+        arg["dest"]: arg
+        for group in archive_cmd["groups"]
+        for arg in group["arguments"]
+    }
+    assert "watch" not in archive_args
 
 
 def test_cli_docs_generation_ignores_dotacore_ui_env(monkeypatch):

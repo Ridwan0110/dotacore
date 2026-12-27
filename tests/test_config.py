@@ -128,4 +128,4 @@ def test_dotacore_cli_config_subcommand_and_provider_flag(
     # --provider works inside archive subcommand too
     with patch("dotacore.cli.MatchWatchRunner") as mock_runner_cls:
         mock_runner_cls.return_value.run.return_value = 0
-        assert dotacore.main(["archive", "-p", "86745124", "--watch", "--provider", "stratz"]) == 0
+        assert dotacore.main(["archive", "-p", "86745124", "--provider", "stratz"]) == 0
