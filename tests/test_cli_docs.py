@@ -27,6 +27,8 @@ def test_collect_cli_spec_captures_groups_and_aliases():
     assert "match_id" not in by_dest
     assert "profile_id" not in by_dest
     assert "watch" not in by_dest
+    assert "provider" not in by_dest
+    assert "dota_path" not in by_dest
 
     match_cmd = next(cmd for cmd in spec["subcommands"] if cmd["name"] == "match")
     match_args = {

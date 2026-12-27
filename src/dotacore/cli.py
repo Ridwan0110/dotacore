@@ -76,19 +76,6 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
         default=os.environ.get("DOTACORE_UI", "cli"),
         help="Frontend interface to launch (default: cli)",
     )
-    parser.add_argument(
-        "--provider",
-        choices=SUPPORTED_API_PROVIDERS,
-        default=None,
-        help="One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml)",
-    )
-    parser.add_argument(
-        "--dota-path",
-        metavar="DIR",
-        type=str,
-        default=None,
-        help="Explicit Dota 2 installation directory override at runtime",
-    )
 
     subparsers = parser.add_subparsers(
         dest="command",

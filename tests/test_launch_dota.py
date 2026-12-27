@@ -120,12 +120,15 @@ def test_launch_dota_macos_app_bundle(tmp_path: Path):
     assert mock_popen.call_args[0][0] == ["open", "-a", str(app_bundle.resolve())]
 
 
-def test_dota_path_is_standalone_runtime_override(tmp_path: Path):
+def test_dota_path_is_standalone_runtime_override(tmp_path: Path, capsys):
     service = DotaCoreService(dota_path=tmp_path)
     assert service.find_game_installation() == tmp_path.resolve()
 
-    # --dota-path alone prints help and exits 0 (no --download-replay required!)
-    assert dotacore.main(["--dota-path", str(tmp_path)]) == 0
+    # Top-level --dota-path was removed in favor of subcommand-level --dota-path
+    with pytest.raises(SystemExit) as exc_info:
+        dotacore.main(["--dota-path", str(tmp_path)])
+    assert exc_info.value.code == 2
+    assert "invalid choice:" in capsys.readouterr().err
 
     # --dota-path accepted on `dota auto-accept --watch`
     with patch("dotacore.cli.MatchWatchRunner") as mock_runner_cls:
