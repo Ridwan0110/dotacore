@@ -7,15 +7,15 @@ import re
 import threading
 from typing import Optional, Union
 
-from backend.archive_filters import ArchiveFilterConfig
-from backend.config import ARCHIVE_INTERVAL_HOURS_DEFAULT, ARCHIVE_MATCH_LIMIT_DEFAULT
-from backend.exceptions import ConsoleLogNotFoundError
-from backend.interfaces import BaseUI
-from backend.log_watcher import DotaMatchEvent, DotaMatchEventType
-from backend.service import DotaCoreService
-from backend.watch_engine import WatchTask
-from backend.watch_tasks import MatchArchiveTask, MatchAutoAcceptTask
-from backend.window_control import check_auto_accept_support
+from dotacore.backend.archive_filters import ArchiveFilterConfig
+from dotacore.backend.config import ARCHIVE_INTERVAL_HOURS_DEFAULT, ARCHIVE_MATCH_LIMIT_DEFAULT
+from dotacore.backend.exceptions import ConsoleLogNotFoundError
+from dotacore.backend.interfaces import BaseUI
+from dotacore.backend.log_watcher import DotaMatchEvent, DotaMatchEventType
+from dotacore.backend.service import DotaCoreService
+from dotacore.backend.watch_engine import WatchTask
+from dotacore.backend.watch_tasks import MatchArchiveTask, MatchAutoAcceptTask
+from dotacore.backend.window_control import check_auto_accept_support
 from .ui import TerminalUI
 
 

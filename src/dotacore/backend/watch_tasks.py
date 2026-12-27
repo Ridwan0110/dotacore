@@ -19,11 +19,11 @@ from .config import (
     AUTO_ACCEPT_DELAY_SECONDS,
     AUTO_ACCEPT_MAX_RETRIES,
     AUTO_ACCEPT_RETRY_INTERVAL_SECONDS,
-    DEFAULT_REPLAY_DIR,
     FAILOVER_DEFAULT_READY_MODE,
     FAILOVER_HEARTBEAT_INTERVAL_SECONDS,
     VALVE_EXPIRY_THRESHOLD_DAYS,
     WATCH_POLL_INTERVAL_SECONDS,
+    resolve_default_replay_dir,
 )
 from .downloads_store import DownloadRecord, DownloadsStore, utc_now_iso
 from .exceptions import (
@@ -321,7 +321,7 @@ def run_archive_cycle(
 
     Every downloaded replay is indexed in `<archive_dir>/downloads.json`.
     """
-    root_dir = Path(archive_dir) if archive_dir is not None else DEFAULT_REPLAY_DIR
+    root_dir = Path(archive_dir) if archive_dir is not None else resolve_default_replay_dir()
     store = DownloadsStore(root_dir=root_dir)
 
     def emit_info(msg: str) -> None:
@@ -501,7 +501,7 @@ class MatchArchiveTask(WatchTask):
             raise ValueError("interval_hours must be greater than 0.")
         self.service = service
         self.profile_id = int(profile_id)
-        self.archive_dir = Path(archive_dir) if archive_dir is not None else DEFAULT_REPLAY_DIR
+        self.archive_dir = Path(archive_dir) if archive_dir is not None else resolve_default_replay_dir()
         self.interval_hours = float(interval_hours)
         self.interval_seconds = self.interval_hours * 3600.0
         self.limit = int(limit)

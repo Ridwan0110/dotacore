@@ -31,7 +31,6 @@ from .capabilities import (
 from .credentials import CredentialManager, CredentialStatus
 from .config import (
     ARCHIVE_MATCH_LIMIT_DEFAULT,
-    DEFAULT_REPLAY_DIR,
     FAILOVER_DEFAULT_HOST,
     FAILOVER_DEFAULT_LAUNCH_MODE,
     FAILOVER_DEFAULT_PORT,
@@ -44,6 +43,7 @@ from .config import (
     FAILOVER_STEAM_SHUTDOWN_TIMEOUT_SECONDS,
     FAILOVER_TIMEOUT_SECONDS,
     WATCH_IDLE_SLEEP_CAP_SECONDS,
+    resolve_default_replay_dir,
 )
 from .downloader import Downloader
 from .downloads_store import DownloadRecord, DownloadsStore
@@ -113,7 +113,7 @@ class DotaCoreService:
                 credentials=self.credentials,
             )
         self.downloader = Downloader()
-        self.default_output_dir = DEFAULT_REPLAY_DIR
+        self.default_output_dir = resolve_default_replay_dir()
 
     @property
     def provider_id(self) -> str:

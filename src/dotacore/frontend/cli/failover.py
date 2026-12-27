@@ -12,7 +12,7 @@ import sys
 import threading
 from typing import Callable, Optional
 
-from backend.config import (
+from dotacore.backend.config import (
     FAILOVER_DOTA_LAUNCH_MAX_ATTEMPTS,
     FAILOVER_DOTA_LAUNCH_WAIT_SECONDS,
     FAILOVER_MAX_INTERVAL_SECONDS,
@@ -23,20 +23,20 @@ from backend.config import (
     FAILOVER_STEAM_LOGIN_MAX_ATTEMPTS,
     FAILOVER_STEAM_LOGIN_WAIT_SECONDS,
 )
-from backend.credentials import CredentialManager, validate_secret_value
-from backend.exceptions import (
+from dotacore.backend.credentials import CredentialManager, validate_secret_value
+from dotacore.backend.exceptions import (
     CredentialError,
     FailoverAuthError,
     FailoverTransportError,
 )
-from backend.failover import (
+from dotacore.backend.failover import (
     FailoverTriggerEvent,
     build_trigger_discord_fields,
 )
-from backend.game_finder import DotaGameFinder, LaunchDotaResult, normalize_steam_id
-from backend.service import DotaCoreService
-from backend.settings import AppConfigManager, ConfigError
-from backend.watch_tasks import FailoverHeartbeatTask, FailoverStandbyTask
+from dotacore.backend.game_finder import DotaGameFinder, LaunchDotaResult, normalize_steam_id
+from dotacore.backend.service import DotaCoreService
+from dotacore.backend.settings import AppConfigManager, ConfigError
+from dotacore.backend.watch_tasks import FailoverHeartbeatTask, FailoverStandbyTask
 from .credentials import CredentialsCLI
 from .ui import TerminalUI
 
@@ -74,7 +74,7 @@ class FailoverCLI:
         if not token:
             self.ui.print_error(
                 "Missing 'failover_token'. Set it via:\n"
-                "  python dotacore.py credentials set failover_token\n"
+                "  dotacore credentials set failover_token\n"
                 "or set the DOTACORE_FAILOVER_TOKEN environment variable."
             )
             return None
@@ -102,7 +102,7 @@ class FailoverCLI:
             self.ui.print_error(
                 "Missing target URL. Pass --target http://<backup-ip>:<port> "
                 "or persist it with:\n"
-                "  python dotacore.py config set failover.target_url http://<tailscale-ip>:8765"
+                "  dotacore config set failover.target_url http://<tailscale-ip>:8765"
             )
             return None
         return cfg_val
@@ -954,7 +954,7 @@ class FailoverCLI:
             )
             self.ui.print_info(generated_token)
         if resolved_role in ("server", "both"):
-            self.ui.print_info("Next (backup):  python dotacore.py failover server --dry-run")
+            self.ui.print_info("Next (backup):  dotacore failover server --dry-run")
         if resolved_role in ("send", "both"):
-            self.ui.print_info("Next (primary): python dotacore.py failover send")
+            self.ui.print_info("Next (primary): dotacore failover send")
         return 0

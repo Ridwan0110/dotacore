@@ -6,8 +6,8 @@ import shutil
 import sys
 from typing import Optional, Union
 
-from backend.config import VALVE_EXPIRY_THRESHOLD_DAYS
-from backend.exceptions import (
+from dotacore.backend.config import VALVE_EXPIRY_THRESHOLD_DAYS
+from dotacore.backend.exceptions import (
     AuthenticationError,
     DotaCoreError,
     MatchNotFoundError,
@@ -17,8 +17,8 @@ from backend.exceptions import (
     RateLimitExceededError,
     ReplayExpiredError,
 )
-from backend.models import MatchDetails, ReplaySource
-from backend.service import DotaCoreService
+from dotacore.backend.models import MatchDetails, ReplaySource
+from dotacore.backend.service import DotaCoreService
 from .ui import TerminalUI
 
 
@@ -206,10 +206,10 @@ class CLIApp:
         if len(matches) == self.limit:
             next_offset = self.offset + len(matches)
             self.ui.print_info(
-                f"Next page: python dotacore.py -p {account_id} --limit {self.limit} --offset {next_offset}"
+                f"Next page: dotacore -p {account_id} --limit {self.limit} --offset {next_offset}"
             )
         self.ui.print_info(
-            "Inspect a match: python dotacore.py -m <match_id> [--expanded-scoreboard] [--download-replay]"
+            "Inspect a match: dotacore -m <match_id> [--expanded-scoreboard] [--download-replay]"
         )
         return 0
 

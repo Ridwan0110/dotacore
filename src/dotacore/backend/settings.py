@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any, Mapping, Optional, Tuple
 
-from redu_config_manager import ConfigManager
+from ..redu_config_manager import ConfigManager
 
 from .config import (
     API_PROVIDER_ENV_VAR,

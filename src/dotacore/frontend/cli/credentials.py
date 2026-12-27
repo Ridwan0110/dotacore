@@ -8,18 +8,18 @@ from pathlib import Path
 import sys
 from typing import Callable, Optional
 
-from backend.config import MASTER_PASSWORD_ENV_VAR
-from backend.credentials import (
+from dotacore.backend.config import MASTER_PASSWORD_ENV_VAR
+from dotacore.backend.credentials import (
     KNOWN_CREDENTIALS,
     CredentialManager,
     mask_secret,
 )
-from backend.exceptions import (
+from dotacore.backend.exceptions import (
     CredentialDecryptionError,
     CredentialError,
     CredentialStoreUnavailableError,
 )
-from backend.service import DotaCoreService
+from dotacore.backend.service import DotaCoreService
 from .styles import Style, paint
 from .ui import TerminalUI
 

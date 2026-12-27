@@ -7,8 +7,8 @@ from pathlib import Path
 import sys
 from typing import Optional
 
-from backend.service import DotaCoreService
-from backend.settings import KNOWN_CONFIG_KEYS, AppConfigManager, ConfigError
+from dotacore.backend.service import DotaCoreService
+from dotacore.backend.settings import KNOWN_CONFIG_KEYS, AppConfigManager, ConfigError
 from .styles import Style, paint
 from .ui import TerminalUI
 

@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from .config import DEFAULT_REPLAY_DIR, DOWNLOADS_DB_FILENAME
+from .config import DOWNLOADS_DB_FILENAME, resolve_default_replay_dir
 from .exceptions import DownloadError
 
 DOWNLOADS_SCHEMA_VERSION = 1
@@ -74,7 +74,7 @@ class DownloadsStore:
     """
 
     def __init__(self, root_dir: Optional[Path] = None, db_filename: str = DOWNLOADS_DB_FILENAME):
-        self.root_dir = Path(root_dir) if root_dir is not None else DEFAULT_REPLAY_DIR
+        self.root_dir = Path(root_dir) if root_dir is not None else resolve_default_replay_dir()
         self.db_path = self.root_dir / db_filename
 
     def match_directory(self, profile_id: int, match_id: int) -> Path:

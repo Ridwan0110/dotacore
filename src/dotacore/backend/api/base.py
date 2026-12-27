@@ -38,11 +38,11 @@ class DotaAPIProvider(ABC):
         actions: list[str] = []
         if include_key_tip:
             actions.append(
-                f"update your key: python dotacore.py credentials set {self.api_key_name}"
+                f"update your key: dotacore credentials set {self.api_key_name}"
             )
         if include_provider_tip:
             actions.append(
-                f"switch provider: python dotacore.py config set api.provider {self.alternate_provider_id}"
+                f"switch provider: dotacore config set api.provider {self.alternate_provider_id}"
             )
         if not actions:
             return ""

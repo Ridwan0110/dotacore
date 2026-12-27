@@ -8,8 +8,8 @@ import re
 import sys
 from typing import Optional, Union
 
-from backend.exceptions import DotaCoreError
-from backend.service import DotaCoreService
+from dotacore.backend.exceptions import DotaCoreError
+from dotacore.backend.service import DotaCoreService
 from .styles import Style, paint
 from .ui import TerminalUI
 
@@ -145,7 +145,7 @@ class ArchivesCLI:
             self.ui.print_error(
                 f"[{issue.issue}] Match {issue.match_id}: {issue.detail} ({issue.path})"
             )
-        self.ui.print_info("Run `python dotacore.py archive repair` to attempt automatic fixes.")
+        self.ui.print_info("Run `dotacore archive repair` to attempt automatic fixes.")
         return 1
 
     def repair_command(self, *, auto_parse: bool = True, as_json: bool = False) -> int:

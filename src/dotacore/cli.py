@@ -18,7 +18,7 @@ import os
 from pathlib import Path
 from typing import List, Optional
 
-from backend.config import (
+from dotacore.backend.config import (
     APP_VERSION,
     ARCHIVE_INTERVAL_HOURS_DEFAULT,
     ARCHIVE_MATCH_LIMIT_DEFAULT,
@@ -26,33 +26,42 @@ from backend.config import (
     FAILOVER_READY_MODES,
     SUPPORTED_API_PROVIDERS,
 )
-from backend.game_finder import DotaGameFinder, normalize_steam_id
-from backend.service import DotaCoreService
-from frontend import TerminalUI, launch_ui, list_uis
-from frontend.cli.archives import ArchivesCLI
-from frontend.cli.config_cli import ConfigCLI, known_config_choices
-from frontend.cli.credentials import CredentialsCLI, known_credential_choices
-from frontend.cli.failover import FailoverCLI
-from frontend.cli.watcher import MatchWatchRunner
+from dotacore.backend.game_finder import DotaGameFinder, normalize_steam_id
+from dotacore.backend.service import DotaCoreService
+from dotacore.cli_examples import format_epilog
+from dotacore.frontend import TerminalUI, launch_ui, list_uis
+from dotacore.frontend.cli.archives import ArchivesCLI
+from dotacore.frontend.cli.config_cli import ConfigCLI, known_config_choices
+from dotacore.frontend.cli.credentials import CredentialsCLI, known_credential_choices
+from dotacore.frontend.cli.failover import FailoverCLI
+from dotacore.frontend.cli.watcher import MatchWatchRunner
 
 
-def build_parser() -> argparse.ArgumentParser:
-    """Create the top-level CLI argument parser."""
+def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
+    """Create the top-level CLI argument parser.
+
+    Examples are omitted from `--help` by default and attached only when
+    `include_examples=True` (triggered by `--examples` or doc generation).
+    """
+    examples_parent = argparse.ArgumentParser(add_help=False)
+    examples_parent.add_argument(
+        "--examples",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Show usage examples alongside help output and exit (implies --help)",
+    )
+
     parser = argparse.ArgumentParser(
+        prog="dotacore",
         description="DotaCore",
-        epilog=(
-            "Examples:\n"
-            "  python dotacore.py -m 9032315904\n"
-            "  python dotacore.py -m 9032315904 --expanded-scoreboard\n"
-            "  python dotacore.py -m 9032315904 --download-replay\n"
-            "  python dotacore.py -m https://www.dotabuff.com/matches/9032315904 --expanded-scoreboard --download-replay\n"
-            "  python dotacore.py -m 9032315904 --download-replay -o ./my_replays --keep-archive\n"
-            "  python dotacore.py -p 86745124 --limit 10 --offset 0\n"
-            "  python dotacore.py --watch --auto-accept-match\n"
-            "  python dotacore.py dota launch\n"
-            "  python dotacore.py dota status"
-        ),
+        epilog=format_epilog("") if include_examples else None,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "--examples",
+        action="store_true",
+        default=False,
+        help="Show usage examples alongside help output and exit (implies --help)",
     )
     parser.add_argument(
         "--version",
@@ -198,7 +207,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="DIR",
         type=str,
         default=argparse.SUPPRESS,
-        help="Root directory for archived replays and downloads.json (default: ./replays)",
+        help="Root directory for archived replays and downloads.json (default: ~/.dotacore/replays)",
     )
     archive_dir_parent.add_argument(
         "--provider",
@@ -210,27 +219,13 @@ def build_parser() -> argparse.ArgumentParser:
     archive_parser = subparsers.add_parser(
         "archive",
         aliases=["archives", "replay", "replays"],
-        parents=[archive_dir_parent],
+        parents=[archive_dir_parent, examples_parent],
         help="Archive profile replays or manage locally archived replays",
         description=(
             "Start background replay archiving with `-p <id> --watch`, "
             "or manage locally archived replays via list/check/repair/copy."
         ),
-        epilog=(
-            "Examples:\n"
-            "  python dotacore.py archive -p 86745124 --watch\n"
-            "  python dotacore.py archive -p 86745124 --watch --result win --lobby-type ranked --min-kda 3\n"
-            "  python dotacore.py archive -p 86745124 --watch --archive-interval 6 --limit 15\n"
-            "  python dotacore.py archive list\n"
-            "  python dotacore.py archive ls --profile 86745124\n"
-            "  python dotacore.py archive check --json\n"
-            "  python dotacore.py archive repair\n"
-            "  python dotacore.py archive copy --match-id 9032315904\n"
-            "  python dotacore.py archive copy --all\n"
-            "  python dotacore.py archive delete --match-id 9032315904\n"
-            "  python dotacore.py archive del --profile 86745124\n"
-            "  python dotacore.py archive delete --all"
-        ),
+        epilog=format_epilog("archive") if include_examples else None,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     archive_watch_group = archive_parser.add_argument_group("archiving mode")
@@ -585,20 +580,13 @@ def build_parser() -> argparse.ArgumentParser:
     credentials_parser = subparsers.add_parser(
         "credentials",
         aliases=["cred", "creds", "auth"],
-        parents=[vault_path_parent],
+        parents=[vault_path_parent, examples_parent],
         help="Manage API keys securely (OS keyring or encrypted local vault)",
         description=(
             "Securely store, inspect, and delete API keys such as stratz_api_key "
             "and opendota_api_key using the OS keyring or an scrypt+Fernet encrypted vault."
         ),
-        epilog=(
-            "Examples:\n"
-            "  python dotacore.py credentials set stratz_api_key\n"
-            "  python dotacore.py credentials set stratz_api_key --backend vault\n"
-            "  python dotacore.py credentials status\n"
-            "  python dotacore.py credentials status --json\n"
-            "  python dotacore.py credentials delete stratz_api_key"
-        ),
+        epilog=format_epilog("credentials") if include_examples else None,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     credentials_subparsers = credentials_parser.add_subparsers(
@@ -677,19 +665,13 @@ def build_parser() -> argparse.ArgumentParser:
     config_parser = subparsers.add_parser(
         "config",
         aliases=["cfg"],
-        parents=[config_path_parent],
+        parents=[config_path_parent, examples_parent],
         help="View or update persistent DotaCore settings (e.g. api.provider)",
         description=(
             "Manage persistent non-secret DotaCore configuration stored in "
             "~/.dotacore/config.yaml (powered by redu_config_manager)."
         ),
-        epilog=(
-            "Examples:\n"
-            "  python dotacore.py config list\n"
-            "  python dotacore.py config get api.provider\n"
-            "  python dotacore.py config set api.provider stratz\n"
-            "  python dotacore.py config unset api.provider"
-        ),
+        epilog=format_epilog("config") if include_examples else None,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     config_subparsers = config_parser.add_subparsers(
@@ -780,24 +762,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     failover_parser = subparsers.add_parser(
         "failover",
-        parents=[failover_common_parent],
+        parents=[failover_common_parent, examples_parent],
         help="Automatic outage failover between primary PC and backup machine",
         description=(
             "Connect a primary gaming PC to an always-on backup Windows machine over "
             "Tailscale/LAN so Dota 2 launches automatically after an unexpected shutdown."
         ),
-        epilog=(
-            "Examples:\n"
-            "  python dotacore.py failover setup\n"
-            "  python dotacore.py failover setup --role server\n"
-            "  python dotacore.py failover server --bind 100.64.0.2 --port 8765 --timeout 15\n"
-            "  python dotacore.py failover server --bind 100.64.0.2 --dry-run\n"
-            "  python dotacore.py failover send --target http://100.64.0.2:8765\n"
-            "  python dotacore.py failover send --target http://100.64.0.2:8765 --ready-mode dota\n"
-            "  python dotacore.py failover status --target http://100.64.0.2:8765\n"
-            "  python dotacore.py failover stand-down --target http://100.64.0.2:8765\n"
-            "  python dotacore.py failover reset --target http://100.64.0.2:8765"
-        ),
+        epilog=format_epilog("failover") if include_examples else None,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     failover_subparsers = failover_parser.add_subparsers(
@@ -1041,20 +1012,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     dota_launch_parser = dota_subparsers.add_parser(
         "launch",
+        parents=[examples_parent],
         help="Launch the Dota 2 client directly or via Steam URI",
         description=(
             "Launch Dota 2 safely after checking display availability (Linux/Docker), "
             "executable existence, and OS permissions (for --launch-mode direct), "
             "or delegate launching to Steam via a steam:// URI."
         ),
-        epilog=(
-            "Examples:\n"
-            "  python dotacore.py dota launch\n"
-            "  python dotacore.py dota launch --launch-mode direct\n"
-            "  python dotacore.py dota launch --launch-mode direct --dota-path \"D:/SteamLibrary/steamapps/common/dota 2 beta\"\n"
-            "  python dotacore.py dota launch --dota-launch-options \"-novid -condebug\"\n"
-            "  python dotacore.py dota launch --steam-id 86745124"
-        ),
+        epilog=format_epilog("dota launch") if include_examples else None,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     dota_launch_parser.add_argument(
@@ -1087,17 +1052,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     dota_status_parser = dota_subparsers.add_parser(
         "status",
+        parents=[examples_parent],
         help="Show local Dota 2 status, size on disk, version, and Steam profile",
         description=(
             "Inspect local Dota 2 running state, install path, actual on-disk size, "
             "version/build metadata, and the currently logged-in (or last logged-in) Steam profile."
         ),
-        epilog=(
-            "Examples:\n"
-            "  python dotacore.py dota status\n"
-            "  python dotacore.py dota status --json\n"
-            "  python dotacore.py dota status --dota-path \"D:/SteamLibrary/steamapps/common/dota 2 beta\""
-        ),
+        epilog=format_epilog("dota status") if include_examples else None,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     dota_status_parser.add_argument(
@@ -1128,7 +1089,7 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     if args.profile_id is not None and args.watch:
         parser.error(
             "--profile cannot be used with top-level --watch. "
-            "Use: python dotacore.py archive -p <profile_id> --watch"
+            "Use: dotacore archive -p <profile_id> --watch"
         )
 
     if args.expanded_scoreboard and args.match_id is None:
@@ -1167,7 +1128,7 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     if args.auto_accept_match and not args.watch:
         parser.error(
             "--auto-accept-match requires --watch to run the monitoring loop. "
-            "Run: python dotacore.py --watch --auto-accept-match"
+            "Run: dotacore --watch --auto-accept-match"
         )
     if args.restore_focus_on_match_accept and not args.auto_accept_match:
         parser.error("--restore-focus-on-match-accept requires --auto-accept-match.")
@@ -1288,10 +1249,56 @@ def _normalize_dota_launch_options_argv(argv: List[str]) -> List[str]:
     return out
 
 
+def _has_examples_flag(tokens: Optional[List[str]]) -> bool:
+    """Return True if `--examples` appears before `--` in raw CLI tokens."""
+    if not tokens:
+        return False
+    for token in tokens:
+        if token == "--":
+            return False
+        if token == "--examples":
+            return True
+    return False
+
+
+def _resolve_help_parser(
+    parser: argparse.ArgumentParser,
+    tokens: List[str],
+) -> argparse.ArgumentParser:
+    """Walk subparsers along non-flag tokens (resolving aliases) to locate target help parser."""
+    current = parser
+    for token in tokens:
+        if token == "--":
+            break
+        if token.startswith("-"):
+            continue
+        sub_action = next(
+            (a for a in current._actions if isinstance(a, argparse._SubParsersAction)),
+            None,
+        )
+        if sub_action is None:
+            break
+        next_parser = sub_action.choices.get(token)
+        if next_parser is None:
+            break
+        current = next_parser
+    return current
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """Launch the DotaCore application in non-interactive CLI mode."""
+    raw_argv = (
+        list(os.sys.argv[1:])
+        if (argv is None and hasattr(os, "sys"))
+        else (list(argv) if argv is not None else None)
+    )
+    if _has_examples_flag(raw_argv):
+        examples_parser = build_parser(include_examples=True)
+        target_parser = _resolve_help_parser(examples_parser, raw_argv or [])
+        target_parser.print_help()
+        return 0
+
     parser = build_parser()
-    raw_argv = list(os.sys.argv[1:]) if (argv is None and hasattr(os, "sys")) else (list(argv) if argv is not None else None)
     normalized_argv = _normalize_dota_launch_options_argv(raw_argv) if raw_argv is not None else None
     args = parser.parse_args(normalized_argv)
     _validate_top_level_not_mixed_with_subcommand(parser, args, raw_argv)
@@ -1449,12 +1456,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             if profile_val is not None and not has_watch:
                 parser.error(
                     "--profile requires --watch to start archiving. "
-                    "Run: python dotacore.py archive -p <profile_id> --watch"
+                    "Run: dotacore archive -p <profile_id> --watch"
                 )
             if has_watch and profile_val is None:
                 parser.error(
                     "--watch requires --profile to start archiving. "
-                    "Run: python dotacore.py archive -p <profile_id> --watch"
+                    "Run: dotacore archive -p <profile_id> --watch"
                 )
             if active_filter_flags and not has_watch:
                 parser.error(

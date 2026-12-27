@@ -11,9 +11,11 @@ import requests
 
 from ..config import (
     OPENDOTA_BASE_URL,
+    OPENDOTA_CACHE_FILENAME,
     PARSE_POLL_INTERVAL_SECONDS,
     PARSE_POLL_TIMEOUT_SECONDS,
     REQUEST_TIMEOUT_SECONDS,
+    resolve_default_cache_dir,
 )
 from ..exceptions import (
     AuthenticationError,
@@ -52,7 +54,7 @@ class OpenDotaClient(DotaAPIProvider):
         self._heroes_cache: dict[int, str] = {}
         self._items_cache: dict[int, str] = {}
         self._constants_loaded = False
-        self._cache_file = Path(__file__).parent.parent / ".constants_cache_opendota.json"
+        self._cache_file = resolve_default_cache_dir() / OPENDOTA_CACHE_FILENAME
 
     def _get_url(self, endpoint: str) -> str:
         return f"{OPENDOTA_BASE_URL.rstrip('/')}/{endpoint.lstrip('/')}"
@@ -135,11 +137,12 @@ class OpenDotaClient(DotaAPIProvider):
                 }
 
             try:
+                self._cache_file.parent.mkdir(parents=True, exist_ok=True)
                 self._cache_file.write_text(
                     json.dumps({"heroes": self._heroes_cache, "items": self._items_cache}),
                     encoding="utf-8",
                 )
-            except Exception:
+            except OSError:
                 pass
 
             self._constants_loaded = True

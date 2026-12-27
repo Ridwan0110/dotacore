@@ -4,14 +4,14 @@ from dataclasses import dataclass
 import inspect
 from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Type, Union
 
-from backend.capabilities import (
+from dotacore.backend.capabilities import (
     CapabilityStatus,
     collect_capability_specs,
     verify_ui_hooks,
 )
-from backend.interfaces import BaseUI
-from backend.service import DotaCoreService
-from backend.workflow import WorkflowEngine
+from dotacore.backend.interfaces import BaseUI
+from dotacore.backend.service import DotaCoreService
+from dotacore.backend.workflow import WorkflowEngine
 
 # Factory type: either a BaseUI subclass/instance, or an App class/runner callable
 UIFactory = Union[Type[BaseUI], BaseUI, Callable[..., Any]]

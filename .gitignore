@@ -188,6 +188,8 @@ credentials.enc.json
 # Auto-generated API constants caches
 backend/.constants_cache.json
 backend/.constants_cache_*.json
+src/dotacore/backend/.constants_cache.json
+src/dotacore/backend/.constants_cache_*.json
 
 # REDU-DEV
 replays

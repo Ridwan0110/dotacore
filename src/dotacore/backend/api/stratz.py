@@ -14,7 +14,9 @@ from ..config import (
     PARSE_POLL_INTERVAL_SECONDS,
     PARSE_POLL_TIMEOUT_SECONDS,
     REQUEST_TIMEOUT_SECONDS,
+    STRATZ_CACHE_FILENAME,
     STRATZ_GRAPHQL_URL,
+    resolve_default_cache_dir,
 )
 from ..exceptions import (
     AuthenticationError,
@@ -174,7 +176,7 @@ class StratzClient(DotaAPIProvider):
         self._items_cache: dict[int, str] = {}
         self._game_versions_cache: dict[int, str] = {}
         self._constants_loaded = False
-        self._cache_file = Path(__file__).parent.parent / ".constants_cache_stratz.json"
+        self._cache_file = resolve_default_cache_dir() / STRATZ_CACHE_FILENAME
 
     def _ensure_api_key(self) -> str:
         if not self.api_key:
@@ -291,6 +293,7 @@ class StratzClient(DotaAPIProvider):
                 if isinstance(gv, dict) and gv.get("id") is not None
             }
             try:
+                self._cache_file.parent.mkdir(parents=True, exist_ok=True)
                 self._cache_file.write_text(
                     json.dumps(
                         {
@@ -301,7 +304,7 @@ class StratzClient(DotaAPIProvider):
                     ),
                     encoding="utf-8",
                 )
-            except Exception:
+            except OSError:
                 pass
             self._constants_loaded = True
 
@@ -638,8 +641,8 @@ class StratzClient(DotaAPIProvider):
         emit(
             f"OpenDota public API did not return replay coordinates ({err}), and no stored "
             "OpenDota API key is available. Tip: set one with "
-            "`python dotacore.py credentials set opendota_api_key` or switch provider with "
-            "`python dotacore.py config set api.provider opendota`."
+            "`dotacore credentials set opendota_api_key` or switch provider with "
+            "`dotacore config set api.provider opendota`."
         )
         return None
 

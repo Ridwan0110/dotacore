@@ -10,12 +10,13 @@ import sys
 from typing import Dict, List, Optional
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
+SRC_DIR = ROOT_DIR / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
 
-from backend.capabilities import CapabilityInfo, resolve_capabilities  # noqa: E402
-from backend.service import DotaCoreService  # noqa: E402
-from frontend.registry import get_capability_matrix, list_uis  # noqa: E402
+from dotacore.backend.capabilities import CapabilityInfo, resolve_capabilities  # noqa: E402
+from dotacore.backend.service import DotaCoreService  # noqa: E402
+from dotacore.frontend.registry import get_capability_matrix, list_uis  # noqa: E402
 
 DEFAULT_DOC_PATH = ROOT_DIR / "docs" / "Backend Capabilities.md"
 
@@ -34,8 +35,8 @@ def render_markdown(
         "# Backend Capabilities",
         "",
         "> **Auto-generated file — do not edit manually.**  ",
-        "> Source of truth: `@capability` annotations on `backend.service.DotaCoreService` "
-        "and declarations in `frontend.registry`.  ",
+        "> Source of truth: `@capability` annotations on `dotacore.backend.service.DotaCoreService` "
+        "and declarations in `dotacore.frontend.registry`.  ",
         "> Regenerate with: `python scripts/generate_capabilities.py`",
         "",
         "This document tracks all **implemented** backend capabilities, their Python API "

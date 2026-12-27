@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Tuple
 
-from redu_config_manager import ConfigManager
+from ..redu_config_manager import ConfigManager
 
 from .config import (
     CREDENTIALS_ENV_DIR_VAR,

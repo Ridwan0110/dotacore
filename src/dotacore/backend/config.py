@@ -1,6 +1,9 @@
+from importlib.metadata import version as _dist_version
+import os
 from pathlib import Path
+from typing import Mapping, Optional
 
-APP_VERSION = "0.7.0"
+APP_VERSION = _dist_version("dotacore")
 OPENDOTA_BASE_URL = "https://api.opendota.com/api"
 STRATZ_GRAPHQL_URL = "https://api.stratz.com/graphql"
 DEFAULT_API_PROVIDER = "opendota"
@@ -13,8 +16,13 @@ PARSE_POLL_TIMEOUT_SECONDS = 180
 # Replays are typically cleared by Valve within 14 days
 VALVE_EXPIRY_THRESHOLD_DAYS = 14
 
-# Default output directory for replays
-DEFAULT_REPLAY_DIR = Path.cwd() / "replays"
+# Default config, cache, and replay archive directories
+DEFAULT_CONFIG_DIR = Path.home() / ".dotacore"
+CACHE_DIRNAME = "cache"
+REPLAYS_DIRNAME = "replays"
+OPENDOTA_CACHE_FILENAME = "constants_opendota.json"
+STRATZ_CACHE_FILENAME = "constants_stratz.json"
+DEFAULT_REPLAY_DIR = DEFAULT_CONFIG_DIR / REPLAYS_DIRNAME
 DOWNLOADS_DB_FILENAME = "downloads.json"
 
 # Background match archiving defaults
@@ -31,7 +39,6 @@ AUTO_ACCEPT_MAX_RETRIES = 2
 
 # Credential and user config storage defaults
 KEYRING_SERVICE_NAME = "dotacore"
-DEFAULT_CONFIG_DIR = Path.home() / ".dotacore"
 CONFIG_FILENAME = "config.yaml"
 CONFIG_ENV_FILE_VAR = "DOTACORE_CONFIG_FILE"
 API_PROVIDER_ENV_VAR = "DOTACORE_API_PROVIDER"
@@ -39,6 +46,25 @@ CREDENTIALS_VAULT_FILENAME = "credentials.enc.json"
 CREDENTIALS_ENV_DIR_VAR = "DOTACORE_CONFIG_DIR"
 CREDENTIALS_ENV_FILE_VAR = "DOTACORE_CREDENTIALS_FILE"
 MASTER_PASSWORD_ENV_VAR = "DOTACORE_MASTER_PASSWORD"
+
+
+def resolve_default_config_dir(env: Optional[Mapping[str, str]] = None) -> Path:
+    """Resolve DotaCore's persistent user directory (~/.dotacore or DOTACORE_CONFIG_DIR)."""
+    source_env = env if env is not None else os.environ
+    explicit_dir = (source_env.get(CREDENTIALS_ENV_DIR_VAR) or "").strip()
+    if explicit_dir:
+        return Path(explicit_dir).expanduser()
+    return DEFAULT_CONFIG_DIR
+
+
+def resolve_default_cache_dir(env: Optional[Mapping[str, str]] = None) -> Path:
+    """Resolve DotaCore's API constants cache directory (~/.dotacore/cache)."""
+    return resolve_default_config_dir(env) / CACHE_DIRNAME
+
+
+def resolve_default_replay_dir(env: Optional[Mapping[str, str]] = None) -> Path:
+    """Resolve DotaCore's default replay archive directory (~/.dotacore/replays)."""
+    return resolve_default_config_dir(env) / REPLAYS_DIRNAME
 
 # Outage failover defaults
 FAILOVER_DEFAULT_HOST = "127.0.0.1"

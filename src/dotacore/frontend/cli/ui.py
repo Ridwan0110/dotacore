@@ -5,8 +5,8 @@ import sys
 from pathlib import Path
 from typing import Optional, Union
 
-from backend.interfaces import BaseUI
-from backend.models import MatchDetails, PlayerMatchSummary
+from dotacore.backend.interfaces import BaseUI
+from dotacore.backend.models import MatchDetails, PlayerMatchSummary
 from .styles import Style, paint
 
 

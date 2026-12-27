@@ -11,10 +11,12 @@ import sys
 from typing import Any, Dict, List, Optional
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
+SRC_DIR = ROOT_DIR / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
 
-import dotacore  # noqa: E402
+import dotacore.cli as dotacore  # noqa: E402
+from dotacore.cli_examples import get_examples  # noqa: E402
 
 DEFAULT_DOC_PATH = ROOT_DIR / "docs" / "CLI Arguments.md"
 
@@ -129,7 +131,18 @@ def _serialize_parser_groups(parser: argparse.ArgumentParser) -> List[Dict[str, 
     return groups
 
 
-def _serialize_subcommands(parser: argparse.ArgumentParser) -> List[Dict[str, Any]]:
+def _serialize_example_entries(command_key: str) -> List[Dict[str, str]]:
+    """Serialize structured CLIExample entries for a command path."""
+    return [
+        {"command": ex.full_command, "description": ex.description}
+        for ex in get_examples(command_key)
+    ]
+
+
+def _serialize_subcommands(
+    parser: argparse.ArgumentParser,
+    parent_key: str = "",
+) -> List[Dict[str, Any]]:
     """Recursively serialize argparse subparsers in deterministic order, grouping aliases."""
     subcommands: List[Dict[str, Any]] = []
     for action in parser._actions:
@@ -151,6 +164,7 @@ def _serialize_subcommands(parser: argparse.ArgumentParser) -> List[Dict[str, An
             primary = names[0]
             aliases = names[1:]
             subparser = parser_by_id[pid]
+            cmd_key = f"{parent_key} {primary}".strip()
             subcommands.append(
                 {
                     "name": primary,
@@ -159,17 +173,18 @@ def _serialize_subcommands(parser: argparse.ArgumentParser) -> List[Dict[str, An
                     "description": (subparser.description or "").strip(),
                     "groups": _serialize_parser_groups(subparser),
                     "examples": _extract_examples(subparser.epilog),
-                    "subcommands": _serialize_subcommands(subparser),
+                    "example_entries": _serialize_example_entries(cmd_key),
+                    "subcommands": _serialize_subcommands(subparser, parent_key=cmd_key),
                 }
             )
     return subcommands
 
 
 def collect_cli_spec() -> Dict[str, Any]:
-    """Introspect dotacore.build_parser() into a deterministic spec dictionary."""
+    """Introspect dotacore.cli.build_parser(include_examples=True) into a deterministic spec dictionary."""
     prev_ui = os.environ.pop("DOTACORE_UI", None)
     try:
-        parser = dotacore.build_parser()
+        parser = dotacore.build_parser(include_examples=True)
     finally:
         if prev_ui is not None:
             os.environ["DOTACORE_UI"] = prev_ui
@@ -181,14 +196,34 @@ def collect_cli_spec() -> Dict[str, Any]:
         "groups": _serialize_parser_groups(parser),
         "subcommands": _serialize_subcommands(parser),
         "examples": _extract_examples(parser.epilog),
+        "example_entries": _serialize_example_entries(""),
         "exit_codes": list(EXIT_CODES),
     }
+
+
+def _render_examples_md(
+    lines: List[str],
+    example_entries: List[Dict[str, str]],
+    plain_examples: List[str],
+    heading: str,
+) -> None:
+    if example_entries:
+        lines.extend([heading, "", "| Command | Description |", "| --- | --- |"])
+        for entry in example_entries:
+            cmd = _escape_md(entry["command"])
+            desc = _escape_md(entry["description"]) if entry.get("description") else "—"
+            lines.append(f"| `{cmd}` | {desc} |")
+        lines.append("")
+    elif plain_examples:
+        lines.extend([heading, "", "```bash"])
+        lines.extend(plain_examples)
+        lines.extend(["```", ""])
 
 
 def _render_subcommands_md(
     lines: List[str],
     subcommands: List[Dict[str, Any]],
-    prefix: str = "dotacore.py",
+    prefix: str = "dotacore",
     heading_level: int = 3,
 ) -> None:
     hashes = "#" * min(heading_level, 6)
@@ -222,11 +257,12 @@ def _render_subcommands_md(
                 desc_md = _escape_md(arg["help"]) if arg["help"] else "—"
                 lines.append(f"| {flags_md} | {arg['value']} | {arg['default_display']} | {desc_md} |")
             lines.append("")
-        sub_examples = sub.get("examples") or []
-        if sub_examples:
-            lines.extend(["**Examples**", "", "```bash"])
-            lines.extend(sub_examples)
-            lines.extend(["```", ""])
+        _render_examples_md(
+            lines,
+            sub.get("example_entries") or [],
+            sub.get("examples") or [],
+            "**Examples**",
+        )
         nested = sub.get("subcommands", [])
         if nested:
             _render_subcommands_md(lines, nested, prefix=full_cmd, heading_level=heading_level + 1)
@@ -238,13 +274,14 @@ def render_markdown(spec: Dict[str, Any]) -> str:
         "# CLI Arguments",
         "",
         "> **Auto-generated file — do not edit manually.**  ",
-        "> Source of truth: `dotacore.build_parser()` in `dotacore.py`.  ",
+        "> Source of truth: `dotacore.cli.build_parser()` in `src/dotacore/cli.py` and `src/dotacore/cli_examples.py`.  ",
         "> Regenerate with: `python scripts/generate_cli_docs.py`",
         "",
         "This document tracks all command-line flags, aliases, defaults, usage examples, "
         "and exit codes for DotaCore's non-interactive CLI.",
         "",
-        "Running `python dotacore.py` with no arguments prints `--help` and exits `0`.",
+        "Running `dotacore` with no arguments prints `--help` and exits `0`.",
+        "Pass `--examples` (with or without `--help`) to print usage examples for a command without executing it.",
         "",
         "## Overview",
         "",
@@ -278,12 +315,14 @@ def render_markdown(spec: Dict[str, Any]) -> str:
 
     if spec.get("subcommands"):
         lines.extend(["## Subcommands", ""])
-        _render_subcommands_md(lines, spec["subcommands"], prefix="dotacore.py")
+        _render_subcommands_md(lines, spec["subcommands"], prefix="dotacore")
 
-    if spec["examples"]:
-        lines.extend(["## Examples", "", "```bash"])
-        lines.extend(spec["examples"])
-        lines.extend(["```", ""])
+    _render_examples_md(
+        lines,
+        spec.get("example_entries") or [],
+        spec.get("examples") or [],
+        "## Examples",
+    )
 
     lines.extend(
         [

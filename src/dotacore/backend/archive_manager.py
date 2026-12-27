@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .config import DEFAULT_REPLAY_DIR, VALVE_EXPIRY_THRESHOLD_DAYS
+from .config import VALVE_EXPIRY_THRESHOLD_DAYS, resolve_default_replay_dir
 from .downloads_store import DownloadRecord, DownloadsStore, utc_now_iso
 from .exceptions import DotaCoreError, ParseTimeoutError
 
@@ -245,7 +245,7 @@ def _scan_untracked_files(
 
 def check_archive_store(archive_dir: Optional[Path] = None) -> ArchiveCheckReport:
     """Validate every downloads.json record against disk and report untracked archive files."""
-    root_dir = Path(archive_dir) if archive_dir is not None else DEFAULT_REPLAY_DIR
+    root_dir = Path(archive_dir) if archive_dir is not None else resolve_default_replay_dir()
     store = DownloadsStore(root_dir=root_dir)
     records = store.list_records()
 
@@ -412,7 +412,7 @@ def repair_archive_store(
     attempt to repair each detected issue (re-indexing, updating sizes, or
     re-downloading missing/corrupted files as compressed archives).
     """
-    root_dir = Path(archive_dir) if archive_dir is not None else DEFAULT_REPLAY_DIR
+    root_dir = Path(archive_dir) if archive_dir is not None else resolve_default_replay_dir()
     store = DownloadsStore(root_dir=root_dir)
     check_payload = check_archive_store(root_dir).to_dict()
     issues = check_payload["issues"]
@@ -554,7 +554,7 @@ def copy_archived_replays(
     if (match_id is None and not copy_all) or (match_id is not None and copy_all):
         raise ValueError("Specify either match_id or copy_all=True (not both).")
 
-    root_dir = Path(archive_dir) if archive_dir is not None else DEFAULT_REPLAY_DIR
+    root_dir = Path(archive_dir) if archive_dir is not None else resolve_default_replay_dir()
     store = DownloadsStore(root_dir=root_dir)
     dest_root = Path(target_dir).expanduser().resolve()
 
@@ -692,7 +692,7 @@ def delete_archived_replays(
     if selected != 1:
         raise ValueError("Specify exactly one of match_id, profile_id, or delete_all=True.")
 
-    root_dir = Path(archive_dir) if archive_dir is not None else DEFAULT_REPLAY_DIR
+    root_dir = Path(archive_dir) if archive_dir is not None else resolve_default_replay_dir()
     store = DownloadsStore(root_dir=root_dir)
 
     def emit_info(msg: str) -> None:
