@@ -7,16 +7,16 @@ from typing import List, Optional, Tuple
 
 import pytest
 
-from backend.exceptions import ConsoleLogNotFoundError
-from backend.log_watcher import (
+from dotacore.backend.exceptions import ConsoleLogNotFoundError
+from dotacore.backend.log_watcher import (
     DotaLogParser,
     DotaLogWatcher,
     DotaMatchEvent,
     DotaMatchEventType,
 )
-from backend.watch_engine import WatchEngine, WatchTask
-from backend.watch_tasks import MatchAutoAcceptTask
-from backend.window_control import FocusPressResult
+from dotacore.backend.watch_engine import WatchEngine, WatchTask
+from dotacore.backend.watch_tasks import MatchAutoAcceptTask
+from dotacore.backend.window_control import FocusPressResult
 
 
 class _FakeClock:

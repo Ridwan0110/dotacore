@@ -4,8 +4,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from backend.api import OpenDotaClient
-from backend.exceptions import (
+from dotacore.backend.api import OpenDotaClient
+from dotacore.backend.exceptions import (
     MatchNotFoundError,
     NetworkError,
     ParseTimeoutError,
@@ -13,7 +13,7 @@ from backend.exceptions import (
     RateLimitExceededError,
     ReplayNotAvailableError,
 )
-from backend.models import MatchDetails
+from dotacore.backend.models import MatchDetails
 
 
 @pytest.fixture

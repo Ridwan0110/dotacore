@@ -7,16 +7,16 @@ from unittest.mock import patch
 
 import pytest
 
-from backend.capabilities import (
+from dotacore.backend.capabilities import (
     CAPABILITY_ATTR,
     INTROSPECTION_METHODS,
     capability,
     collect_capability_specs,
 )
-from backend.interfaces import BaseUI
-from backend.models import MatchDetails
-from backend.service import DotaCoreService
-from frontend.registry import (
+from dotacore.backend.interfaces import BaseUI
+from dotacore.backend.models import MatchDetails
+from dotacore.backend.service import DotaCoreService
+from dotacore.frontend.registry import (
     get_capability_matrix,
     get_ui_capabilities,
     register_ui,
@@ -120,7 +120,7 @@ def test_service_get_capabilities_static_mode():
 def test_service_runtime_probes_reflect_environment():
     service = DotaCoreService(api_key="test-key")
 
-    with patch("backend.capabilities.is_zstd_available", return_value=False), patch.object(
+    with patch("dotacore.backend.capabilities.is_zstd_available", return_value=False), patch.object(
         service, "find_game_installation", return_value=None
     ):
         assert service.supports("replays.decompress", check_runtime=True) is False
@@ -141,7 +141,7 @@ def test_service_runtime_probes_reflect_environment():
         assert caps_by_id["replays.decompress"]["unavailable_reason"]
         assert caps_by_id["game.copy_replay"]["unavailable_reason"]
 
-    with patch("backend.capabilities.is_zstd_available", return_value=True), patch.object(
+    with patch("dotacore.backend.capabilities.is_zstd_available", return_value=True), patch.object(
         service, "find_game_installation", return_value=Path("/fake/dota")
     ):
         assert service.supports("replays.decompress", check_runtime=True) is True

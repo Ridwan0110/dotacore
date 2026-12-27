@@ -5,16 +5,16 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 import pytest
 
-from backend.interfaces import BaseUI
-from backend.models import MatchDetails, ReplaySource
-from backend.service import DotaCoreService
-from backend.workflow import WorkflowEngine
+from dotacore.backend.interfaces import BaseUI
+from dotacore.backend.models import MatchDetails, ReplaySource
+from dotacore.backend.service import DotaCoreService
+from dotacore.backend.workflow import WorkflowEngine
 
 
 def test_backend_independence_from_frontend():
     """Verify that backend modules never import from frontend or ui."""
-    backend_dir = Path(__file__).parent.parent / "backend"
-    python_files = list(backend_dir.glob("*.py"))
+    backend_dir = Path(__file__).parent.parent / "src" / "dotacore" / "backend"
+    python_files = list(backend_dir.rglob("*.py"))
     assert len(python_files) > 0
 
     for py_file in python_files:
@@ -22,7 +22,7 @@ def test_backend_independence_from_frontend():
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    assert not alias.name.startswith("frontend"), (
+                    assert not alias.name.startswith(("frontend", "dotacore.frontend")), (
                         f"{py_file.name} imports from frontend: {alias.name}"
                     )
                     assert not alias.name.startswith("dotacore.ui"), (
@@ -30,7 +30,7 @@ def test_backend_independence_from_frontend():
                     )
             elif isinstance(node, ast.ImportFrom):
                 mod = node.module or ""
-                assert not mod.startswith("frontend"), (
+                assert not mod.startswith(("frontend", "dotacore.frontend")), (
                     f"{py_file.name} imports from frontend: from {mod} import ..."
                 )
                 assert not mod.startswith("dotacore.ui"), (

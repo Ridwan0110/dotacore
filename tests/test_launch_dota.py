@@ -5,14 +5,14 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import dotacore
-from backend.game_finder import (
+import dotacore.cli as dotacore
+from dotacore.backend.game_finder import (
     DotaGameFinder,
     LaunchDotaResult,
     SteamAccountSwitchResult,
     SteamProfileInfo,
 )
-from backend.service import DotaCoreService
+from dotacore.backend.service import DotaCoreService
 
 
 def test_executable_candidates_by_platform(tmp_path: Path):
@@ -77,7 +77,7 @@ def test_check_launch_support_safeguards(tmp_path: Path):
     linux_bin = tmp_path / "game" / "bin" / "linuxsteamrt64" / "dota2"
     linux_bin.parent.mkdir(parents=True)
     linux_bin.write_bytes(b"#!/bin/sh\n")
-    with patch("backend.game_finder.os.access", return_value=False):
+    with patch("dotacore.backend.game_finder.os.access", return_value=False):
         ok, reason, exe = DotaGameFinder.check_launch_support(
             tmp_path, platform_name="linux", environ={"DISPLAY": ":0"}
         )
@@ -91,8 +91,8 @@ def test_launch_dota_spawns_detached_process(tmp_path: Path):
     win_exe.write_bytes(b"MZ-fake")
 
     fake_proc = MagicMock(pid=4321)
-    with patch("backend.game_finder.os.access", return_value=True), patch(
-        "backend.game_finder.subprocess.Popen", return_value=fake_proc
+    with patch("dotacore.backend.game_finder.os.access", return_value=True), patch(
+        "dotacore.backend.game_finder.subprocess.Popen", return_value=fake_proc
     ) as mock_popen:
         result = DotaGameFinder.launch_dota(
             tmp_path, extra_args=["-novid"], platform_name="win32"
@@ -112,7 +112,7 @@ def test_launch_dota_macos_app_bundle(tmp_path: Path):
     app_bundle.mkdir(parents=True)
 
     fake_proc = MagicMock(pid=777)
-    with patch("backend.game_finder.subprocess.Popen", return_value=fake_proc) as mock_popen:
+    with patch("dotacore.backend.game_finder.subprocess.Popen", return_value=fake_proc) as mock_popen:
         result = DotaGameFinder.launch_dota(tmp_path, platform_name="darwin")
 
     assert result.ok is True
@@ -128,7 +128,7 @@ def test_dota_path_is_standalone_runtime_override(tmp_path: Path):
     assert dotacore.main(["--dota-path", str(tmp_path)]) == 0
 
     # --dota-path accepted with -p (does not require --download-replay)
-    with patch("dotacore.launch_ui", return_value=0) as mock_launch:
+    with patch("dotacore.cli.launch_ui", return_value=0) as mock_launch:
         assert dotacore.main(["--dota-path", str(tmp_path), "-p", "86745124"]) == 0
     assert mock_launch.call_args.kwargs["dota_path"] == tmp_path
 
@@ -138,18 +138,18 @@ def test_cli_dota_help_and_launch_standalone(tmp_path: Path, capsys):
     assert "launch" in capsys.readouterr().out
 
     ok_steam = LaunchDotaResult(ok=True, message="Launched via Steam URI")
-    with patch("backend.service.DotaCoreService.launch_dota_via_steam", return_value=ok_steam) as mock_steam:
+    with patch("dotacore.backend.service.DotaCoreService.launch_dota_via_steam", return_value=ok_steam) as mock_steam:
         assert dotacore.main(["dota", "launch"]) == 0
     mock_steam.assert_called_once()
     assert "Steam URI" in capsys.readouterr().out
 
     ok_res = LaunchDotaResult(ok=True, message="Launched Dota 2 (pid=123)", pid=123)
-    with patch("backend.service.DotaCoreService.launch_dota", return_value=ok_res):
+    with patch("dotacore.backend.service.DotaCoreService.launch_dota", return_value=ok_res):
         assert dotacore.main(["dota", "launch", "--launch-mode", "direct", "--dota-path", str(tmp_path)]) == 0
     assert "pid=123" in capsys.readouterr().out
 
     fail_res = LaunchDotaResult(ok=False, message="No display server detected")
-    with patch("backend.service.DotaCoreService.launch_dota_via_steam", return_value=fail_res):
+    with patch("dotacore.backend.service.DotaCoreService.launch_dota_via_steam", return_value=fail_res):
         assert dotacore.main(["dota", "launch"]) == 1
     assert "No display server detected" in capsys.readouterr().out
 
@@ -160,8 +160,8 @@ def test_cli_dota_launch_steam_uri_mode_and_validation(tmp_path: Path, capsys):
         message="Requested Dota 2 launch via Steam URI: steam://run/570//-novid%20-condebug/",
     )
     with patch(
-        "backend.service.DotaCoreService.launch_dota_via_steam", return_value=ok_res
-    ) as mock_steam, patch("backend.service.DotaCoreService.launch_dota") as mock_direct:
+        "dotacore.backend.service.DotaCoreService.launch_dota_via_steam", return_value=ok_res
+    ) as mock_steam, patch("dotacore.backend.service.DotaCoreService.launch_dota") as mock_direct:
         assert (
             dotacore.main(
                 [
@@ -214,7 +214,7 @@ def test_cli_dota_launch_options_hyphen_forms_and_validation(capsys):
 
     # Space-separated quoted hyphenated value works (with leading/trailing whitespace trimmed)
     ok_res = LaunchDotaResult(ok=True, message="Launched", pid=1)
-    with patch("backend.service.DotaCoreService.launch_dota_via_steam", return_value=ok_res) as mock_launch:
+    with patch("dotacore.backend.service.DotaCoreService.launch_dota_via_steam", return_value=ok_res) as mock_launch:
         assert (
             dotacore.main(
                 ["dota", "launch", "--dota-launch-options", "  -novid -condebug +fps_max 120  "]
@@ -224,7 +224,7 @@ def test_cli_dota_launch_options_hyphen_forms_and_validation(capsys):
     assert mock_launch.call_args.kwargs["extra_args"] == ["-novid", "-condebug", "+fps_max", "120"]
 
     # Equals form also works (and direct mode passes extra_args too)
-    with patch("backend.service.DotaCoreService.launch_dota", return_value=ok_res) as mock_direct:
+    with patch("dotacore.backend.service.DotaCoreService.launch_dota", return_value=ok_res) as mock_direct:
         assert (
             dotacore.main(
                 ["dota", "launch", "--launch-mode", "direct", "--dota-launch-options=  -console -high  "]
@@ -249,16 +249,16 @@ def test_cli_dota_launch_steam_id_verification(tmp_path: Path, capsys):
 
     # Mismatch / RememberPassword=0 cancels launch with exit code 1
     with patch(
-        "backend.service.DotaCoreService.ensure_steam_account",
+        "dotacore.backend.service.DotaCoreService.ensure_steam_account",
         return_value=SteamAccountSwitchResult(ok=False, message="Mismatch cancelled"),
-    ), patch("backend.service.DotaCoreService.launch_dota_via_steam") as mock_steam:
+    ), patch("dotacore.backend.service.DotaCoreService.launch_dota_via_steam") as mock_steam:
         assert dotacore.main(["dota", "launch", "--steam-id", "12345"]) == 1
     mock_steam.assert_not_called()
     assert "Mismatch cancelled" in capsys.readouterr().out
 
     # Switched account in direct mode starts Steam before launching dota2.exe
     with patch(
-        "backend.service.DotaCoreService.ensure_steam_account",
+        "dotacore.backend.service.DotaCoreService.ensure_steam_account",
         return_value=SteamAccountSwitchResult(
             ok=True,
             message="Switched account",
@@ -267,10 +267,10 @@ def test_cli_dota_launch_steam_id_verification(tmp_path: Path, capsys):
             matched_profile=SteamProfileInfo(steam_path=tmp_path),
         ),
     ), patch(
-        "backend.service.DotaCoreService.start_steam",
+        "dotacore.backend.service.DotaCoreService.start_steam",
         return_value=(True, "Started Steam"),
     ) as mock_start, patch(
-        "backend.service.DotaCoreService.launch_dota",
+        "dotacore.backend.service.DotaCoreService.launch_dota",
         return_value=LaunchDotaResult(ok=True, message="Launched", pid=99),
     ) as mock_direct:
         assert (
@@ -281,8 +281,8 @@ def test_cli_dota_launch_steam_id_verification(tmp_path: Path, capsys):
     mock_direct.assert_called_once()
 
     # Without --steam-id, ensure_steam_account is not invoked
-    with patch("backend.service.DotaCoreService.ensure_steam_account") as mock_ensure, patch(
-        "backend.service.DotaCoreService.launch_dota_via_steam",
+    with patch("dotacore.backend.service.DotaCoreService.ensure_steam_account") as mock_ensure, patch(
+        "dotacore.backend.service.DotaCoreService.launch_dota_via_steam",
         return_value=LaunchDotaResult(ok=True, message="Launched"),
     ):
         assert dotacore.main(["dota", "launch"]) == 0

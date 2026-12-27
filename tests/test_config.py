@@ -6,11 +6,11 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from backend.config import API_PROVIDER_ENV_VAR
-from backend.settings import AppConfigManager, ConfigError, resolve_default_config_path
-import dotacore
-from frontend.cli.config_cli import ConfigCLI
-from frontend.cli.ui import TerminalUI
+from dotacore.backend.config import API_PROVIDER_ENV_VAR
+from dotacore.backend.settings import AppConfigManager, ConfigError, resolve_default_config_path
+import dotacore.cli as dotacore
+from dotacore.frontend.cli.config_cli import ConfigCLI
+from dotacore.frontend.cli.ui import TerminalUI
 
 
 def test_resolve_default_config_path_uses_yaml():
@@ -78,7 +78,7 @@ def test_app_config_manager_corrupt_yaml_raises_config_error(tmp_path: Path):
 def test_config_cli_commands_and_json_output(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     cfg_path = tmp_path / "config.yaml"
     cfg = AppConfigManager(config_path=cfg_path, env={})
-    from backend.service import DotaCoreService
+    from dotacore.backend.service import DotaCoreService
 
     svc = DotaCoreService(config=cfg)
     cli = ConfigCLI(ui=TerminalUI(), service=svc)
@@ -113,14 +113,19 @@ def test_dotacore_cli_config_subcommand_and_provider_flag(
 
     assert dotacore.main(["config"]) == 0
     help_out = capsys.readouterr().out
-    assert "api.provider" in help_out
+    assert "Examples:" not in help_out
+    assert "--examples" in help_out
+
+    assert dotacore.main(["config", "--examples"]) == 0
+    examples_out = capsys.readouterr().out
+    assert "api.provider" in examples_out
 
     # --provider flag passes provider_name to launch_ui
-    with patch("dotacore.launch_ui", return_value=0) as mock_launch:
+    with patch("dotacore.cli.launch_ui", return_value=0) as mock_launch:
         assert dotacore.main(["--provider", "stratz", "-m", "123456"]) == 0
         assert mock_launch.call_args.kwargs["provider_name"] == "stratz"
 
     # --provider works inside archive subcommand too
-    with patch("dotacore.MatchWatchRunner") as mock_runner_cls:
+    with patch("dotacore.cli.MatchWatchRunner") as mock_runner_cls:
         mock_runner_cls.return_value.run.return_value = 0
         assert dotacore.main(["archive", "-p", "86745124", "--watch", "--provider", "stratz"]) == 0

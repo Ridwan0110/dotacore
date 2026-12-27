@@ -5,7 +5,7 @@ from pathlib import Path
 import stat
 import pytest
 
-from redu_config_manager import ConfigManager, supported_file_formats
+from dotacore.redu_config_manager import ConfigManager, supported_file_formats
 
 
 def test_supported_formats_include_yaml_and_json():

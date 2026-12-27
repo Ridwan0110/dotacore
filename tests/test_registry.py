@@ -3,9 +3,9 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 import pytest
 
-from backend.interfaces import BaseUI
-from backend.models import MatchDetails
-from frontend.registry import (
+from dotacore.backend.interfaces import BaseUI
+from dotacore.backend.models import MatchDetails
+from dotacore.frontend.registry import (
     get_ui,
     launch_ui,
     list_uis,

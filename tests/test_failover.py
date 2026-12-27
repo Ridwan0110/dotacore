@@ -12,9 +12,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from backend.credentials import CredentialManager
-from backend.exceptions import FailoverAuthError, FailoverTransportError
-from backend.failover import (
+from dotacore.backend.credentials import CredentialManager
+from dotacore.backend.exceptions import FailoverAuthError, FailoverTransportError
+from dotacore.backend.failover import (
     AUTH_HEADER_NONCE,
     AUTH_HEADER_SIGNATURE,
     AUTH_HEADER_TIMESTAMP,
@@ -31,7 +31,7 @@ from backend.failover import (
     sign_headers,
     verify_request_auth,
 )
-from backend.game_finder import (
+from dotacore.backend.game_finder import (
     STEAM64_OFFSET,
     DotaGameFinder,
     DotaUpdateStatus,
@@ -41,12 +41,12 @@ from backend.game_finder import (
     SteamProfileInfo,
     normalize_steam_id,
 )
-from backend.service import DotaCoreService
-from backend.settings import AppConfigManager
-from backend.watch_tasks import FailoverHeartbeatTask, FailoverStandbyTask
-import dotacore
-from frontend.cli.failover import FailoverCLI
-from frontend.cli.ui import TerminalUI
+from dotacore.backend.service import DotaCoreService
+from dotacore.backend.settings import AppConfigManager
+from dotacore.backend.watch_tasks import FailoverHeartbeatTask, FailoverStandbyTask
+import dotacore.cli as dotacore
+from dotacore.frontend.cli.failover import FailoverCLI
+from dotacore.frontend.cli.ui import TerminalUI
 
 
 class FakeClock:

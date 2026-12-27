@@ -8,16 +8,16 @@ from unittest.mock import patch
 
 import pytest
 
-import dotacore
-from backend.archive_filters import (
+import dotacore.cli as dotacore
+from dotacore.backend.archive_filters import (
     build_filter_config,
     evaluate_archive_filters,
     evaluate_match_filters,
     evaluate_summary_filters,
 )
-from backend.models import MatchDetails, PlayerMatchSummary, PlayerScore
-from backend.service import DotaCoreService
-from backend.watch_tasks import run_archive_cycle
+from dotacore.backend.models import MatchDetails, PlayerMatchSummary, PlayerScore
+from dotacore.backend.service import DotaCoreService
+from dotacore.backend.watch_tasks import run_archive_cycle
 
 HEROES_MAP = {1: "Anti-Mage", 2: "Axe", 8: "Juggernaut"}
 
@@ -277,8 +277,8 @@ def test_cli_archive_filter_validation_and_dispatch(tmp_path: Path):
     assert exc.value.code == 2
 
     # Valid repeatable + Tier 1 + Tier 2 dispatch
-    with patch("dotacore.MatchWatchRunner") as mock_runner_cls, patch(
-        "backend.service.DotaCoreService.get_heroes_map", return_value=HEROES_MAP
+    with patch("dotacore.cli.MatchWatchRunner") as mock_runner_cls, patch(
+        "dotacore.backend.service.DotaCoreService.get_heroes_map", return_value=HEROES_MAP
     ):
         mock_runner_cls.return_value.run.return_value = 0
         code = dotacore.main(

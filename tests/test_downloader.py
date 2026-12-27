@@ -10,8 +10,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from backend.downloader import Downloader
-from backend.exceptions import DownloadError, ReplayExpiredError
+from dotacore.backend.downloader import Downloader
+from dotacore.backend.exceptions import DownloadError, ReplayExpiredError
 
 try:
     from compression import zstd

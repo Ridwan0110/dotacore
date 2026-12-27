@@ -3,8 +3,8 @@ from __future__ import annotations
 import io
 from unittest.mock import patch
 import pytest
-from backend.models import MatchDetails, PlayerMatchSummary, PlayerScore
-from frontend.cli import Style, TerminalUI, paint
+from dotacore.backend.models import MatchDetails, PlayerMatchSummary, PlayerScore
+from dotacore.frontend.cli import Style, TerminalUI, paint
 
 
 @pytest.mark.parametrize(
@@ -186,44 +186,44 @@ def test_display_profile_matches(capsys):
 
 def test_prompt_profile_match_selection():
     # Selecting valid order number
-    with patch("frontend.cli.ui.TerminalUI.prompt_input", return_value="3"):
+    with patch("dotacore.frontend.cli.ui.TerminalUI.prompt_input", return_value="3"):
         res = TerminalUI.prompt_profile_match_selection(total_loaded=10, can_load_more=True)
         assert res == 3
 
     # Requesting to load more
-    with patch("frontend.cli.ui.TerminalUI.prompt_input", return_value="m"):
+    with patch("dotacore.frontend.cli.ui.TerminalUI.prompt_input", return_value="m"):
         res = TerminalUI.prompt_profile_match_selection(total_loaded=10, can_load_more=True)
         assert res == "more"
 
     # Quitting
-    with patch("frontend.cli.ui.TerminalUI.prompt_input", return_value="q"):
+    with patch("dotacore.frontend.cli.ui.TerminalUI.prompt_input", return_value="q"):
         res = TerminalUI.prompt_profile_match_selection(total_loaded=10, can_load_more=True)
         assert res is None
 
     # Invalid input then valid
-    with patch("frontend.cli.ui.TerminalUI.prompt_input", side_effect=["99", "1"]):
+    with patch("dotacore.frontend.cli.ui.TerminalUI.prompt_input", side_effect=["99", "1"]):
         res = TerminalUI.prompt_profile_match_selection(total_loaded=10, can_load_more=True)
         assert res == 1
 
 
 def test_prompt_match_input_routing():
     # Numeric match ID input
-    with patch("frontend.cli.ui.TerminalUI.prompt_input", return_value="9032315904"):
+    with patch("dotacore.frontend.cli.ui.TerminalUI.prompt_input", return_value="9032315904"):
         res = TerminalUI.prompt_match_input()
         assert res == 9032315904
 
     # Profile prefix input
-    with patch("frontend.cli.ui.TerminalUI.prompt_input", return_value="p 86745124"):
+    with patch("dotacore.frontend.cli.ui.TerminalUI.prompt_input", return_value="p 86745124"):
         res = TerminalUI.prompt_match_input()
         assert res == ("profile", 86745124)
 
     # Profile URL input
-    with patch("frontend.cli.ui.TerminalUI.prompt_input", return_value="https://www.opendota.com/players/86745124"):
+    with patch("dotacore.frontend.cli.ui.TerminalUI.prompt_input", return_value="https://www.opendota.com/players/86745124"):
         res = TerminalUI.prompt_match_input()
         assert res == ("profile", 86745124)
 
     # Quit input
-    with patch("frontend.cli.ui.TerminalUI.prompt_input", return_value="q"):
+    with patch("dotacore.frontend.cli.ui.TerminalUI.prompt_input", return_value="q"):
         res = TerminalUI.prompt_match_input()
         assert res is None
 

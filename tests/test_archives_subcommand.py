@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 import pytest
 
-import dotacore
-from backend.downloads_store import DownloadRecord, DownloadsStore, utc_now_iso
-from backend.models import MatchDetails
+import dotacore.cli as dotacore
+from dotacore.backend.downloads_store import DownloadRecord, DownloadsStore, utc_now_iso
+from dotacore.backend.models import MatchDetails
 
 
 def _seed_record(
@@ -51,7 +51,12 @@ def test_archive_help_and_validation(capsys):
     assert "list" in out
     assert "ls" in out
     assert "--watch" in out
-    assert "Examples:" in out
+    assert "Examples:" not in out
+    assert "--examples" in out
+
+    assert dotacore.main(["archive", "--examples"]) == 0
+    examples_out = capsys.readouterr().out
+    assert "Examples:" in examples_out
 
     # Top-level --help should not carry archive examples or top-level --archive-dir.
     assert dotacore.main([]) == 0
@@ -95,7 +100,7 @@ def test_archive_help_and_validation(capsys):
 
 def test_archive_watch_dispatches_runner(tmp_path: Path):
     archive_dir = tmp_path / "store"
-    with patch("dotacore.MatchWatchRunner") as mock_runner_cls, patch("dotacore.launch_ui") as mock_launch:
+    with patch("dotacore.cli.MatchWatchRunner") as mock_runner_cls, patch("dotacore.cli.launch_ui") as mock_launch:
         mock_runner_cls.return_value.run.return_value = 0
         code = dotacore.main(
             [
@@ -194,8 +199,8 @@ def test_archive_repair_reindexes_updates_size_and_redownloads(tmp_path: Path, c
         dest_path.write_bytes(bz2.compress(b"PBDEMS2\x00restored-3001"))
         return dest_path
 
-    with patch("backend.service.DotaCoreService.check_valve_replay_status", return_value=(True, 100)), \
-         patch("backend.service.DotaCoreService.download_replay", new=fake_dl):
+    with patch("dotacore.backend.service.DotaCoreService.check_valve_replay_status", return_value=(True, 100)), \
+         patch("dotacore.backend.service.DotaCoreService.download_replay", new=fake_dl):
         code = dotacore.main(["archive", "repair", "--archive-dir", str(tmp_path), "--json"])
 
     assert code == 0
@@ -225,8 +230,8 @@ def test_archive_repair_reports_expired_unfixable(tmp_path: Path, capsys):
         duration_seconds=2000,
         start_time=int(time.time() - 30 * 86400),
     )
-    with patch("backend.service.DotaCoreService.check_valve_replay_status", return_value=(False, None)), \
-         patch("backend.service.DotaCoreService.fetch_match", return_value=expired):
+    with patch("dotacore.backend.service.DotaCoreService.check_valve_replay_status", return_value=(False, None)), \
+         patch("dotacore.backend.service.DotaCoreService.fetch_match", return_value=expired):
         code = dotacore.main(["archive", "repair", "--archive-dir", str(tmp_path), "--json"])
 
     assert code == 1

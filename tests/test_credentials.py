@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import io
 import json
 from pathlib import Path
@@ -7,8 +8,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from backend.config import MASTER_PASSWORD_ENV_VAR
-from backend.credentials import (
+from dotacore.backend.config import MASTER_PASSWORD_ENV_VAR
+from dotacore.backend.credentials import (
     CredentialManager,
     EncryptedFileVault,
     KeyringBackend,
@@ -18,15 +19,15 @@ from backend.credentials import (
     resolve_default_vault_path,
     validate_secret_value,
 )
-from backend.exceptions import (
+from dotacore.backend.exceptions import (
     CredentialDecryptionError,
     CredentialError,
     CredentialStoreUnavailableError,
 )
-from backend.service import DotaCoreService
-import dotacore
-from frontend.cli.credentials import CredentialsCLI
-from frontend.cli.ui import TerminalUI
+from dotacore.backend.service import DotaCoreService
+import dotacore.cli as dotacore
+from dotacore.frontend.cli.credentials import CredentialsCLI
+from dotacore.frontend.cli.ui import TerminalUI
 
 
 class InMemoryKeyring:
@@ -148,7 +149,9 @@ def test_encrypted_file_vault_tamper_detection(tmp_path: Path):
 
     data = json.loads(vault_path.read_text(encoding="utf-8"))
     token = data["entries"]["stratz_api_key"]
-    flipped = token[:-2] + ("A" if token[-2] != "A" else "B") + token[-1]
+    raw = bytearray(base64.urlsafe_b64decode(token.encode("ascii")))
+    raw[-1] ^= 0xFF
+    flipped = base64.urlsafe_b64encode(bytes(raw)).decode("ascii")
     data["entries"]["stratz_api_key"] = flipped
     vault_path.write_text(json.dumps(data), encoding="utf-8")
 

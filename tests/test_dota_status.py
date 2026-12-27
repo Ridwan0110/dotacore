@@ -5,8 +5,8 @@ import os
 from pathlib import Path
 from unittest.mock import patch
 
-import dotacore
-from backend.game_finder import (
+import dotacore.cli as dotacore
+from dotacore.backend.game_finder import (
     DotaGameFinder,
     DotaStatus,
     DotaUpdateStatus,
@@ -14,7 +14,7 @@ from backend.game_finder import (
     SteamProfileInfo,
     _parse_vdf,
 )
-from backend.service import DotaCoreService
+from dotacore.backend.service import DotaCoreService
 
 
 SAMPLE_LOGINUSERS_VDF = """\
@@ -214,7 +214,7 @@ def test_get_steam_profile_auto_login_only_and_linux_registry(tmp_path: Path):
 """,
         encoding="utf-8",
     )
-    with patch("backend.game_finder.Path.home", return_value=tmp_path):
+    with patch("dotacore.backend.game_finder.Path.home", return_value=tmp_path):
         active_id, auto_user, steam_path = DotaGameFinder._read_steam_session_state(
             platform_name="linux"
         )

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from backend.models import MatchDetails, PlayerMatchSummary, PlayerScore, ReplaySource
+from dotacore.backend.models import MatchDetails, PlayerMatchSummary, PlayerScore, ReplaySource
 
 
 def test_player_score_properties():

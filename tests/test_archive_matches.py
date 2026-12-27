@@ -9,12 +9,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from backend.downloads_store import DownloadRecord, DownloadsStore, utc_now_iso
-from backend.exceptions import DownloadError
-from backend.models import MatchDetails, PlayerMatchSummary, ReplaySource
-from backend.service import DotaCoreService
-from backend.watch_tasks import MatchArchiveTask, run_archive_cycle
-from frontend.cli.app import CLIApp
+from dotacore.backend.downloads_store import DownloadRecord, DownloadsStore, utc_now_iso
+from dotacore.backend.exceptions import DownloadError
+from dotacore.backend.models import MatchDetails, PlayerMatchSummary, ReplaySource
+from dotacore.backend.service import DotaCoreService
+from dotacore.backend.watch_tasks import MatchArchiveTask, run_archive_cycle
+from dotacore.frontend.cli.app import CLIApp
 
 
 def _make_match(
@@ -197,7 +197,7 @@ def test_match_archive_task_interval_and_validation(tmp_path: Path):
     with pytest.raises(ValueError, match="greater than 0"):
         MatchArchiveTask(service, 86745124, archive_dir=tmp_path, interval_hours=0)
 
-    with patch("backend.watch_tasks.run_archive_cycle") as mock_cycle:
+    with patch("dotacore.backend.watch_tasks.run_archive_cycle") as mock_cycle:
         task.tick()
     mock_cycle.assert_called_once()
 

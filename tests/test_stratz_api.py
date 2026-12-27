@@ -4,15 +4,15 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from backend.api import (
+from dotacore.backend.api import (
     DotaAPIProvider,
     OpenDotaClient,
     StratzClient,
     create_api_provider,
     list_providers,
 )
-from backend.credentials import CredentialManager, EncryptedFileVault
-from backend.exceptions import (
+from dotacore.backend.credentials import CredentialManager, EncryptedFileVault
+from dotacore.backend.exceptions import (
     AuthenticationError,
     MatchNotFoundError,
     NetworkError,
@@ -21,9 +21,9 @@ from backend.exceptions import (
     RateLimitExceededError,
     ReplayNotAvailableError,
 )
-from backend.models import MatchDetails
-from backend.service import DotaCoreService
-from backend.settings import AppConfigManager
+from dotacore.backend.models import MatchDetails
+from dotacore.backend.service import DotaCoreService
+from dotacore.backend.settings import AppConfigManager
 
 
 class _FakeKeyring:

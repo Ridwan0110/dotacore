@@ -5,10 +5,10 @@ from pathlib import Path
 from unittest.mock import patch
 import pytest
 
-import dotacore
-from backend.exceptions import MatchNotFoundError, NetworkError, ProfileNotFoundError
-from backend.models import MatchDetails, PlayerMatchSummary, PlayerScore, ReplaySource
-from frontend.cli.app import CLIApp
+import dotacore.cli as dotacore
+from dotacore.backend.exceptions import MatchNotFoundError, NetworkError, ProfileNotFoundError
+from dotacore.backend.models import MatchDetails, PlayerMatchSummary, PlayerScore, ReplaySource
+from dotacore.frontend.cli.app import CLIApp
 
 
 def _make_match(
@@ -145,8 +145,8 @@ def test_download_replay_saves_directly_to_dota_folder(tmp_path: Path, capsys):
              "inspect_demo_header",
              return_value={"server_version": "v6944", "engine_build": 10836},
          ), \
-         patch("backend.game_finder.DotaGameFinder.find_installation", return_value=mock_dota_dir), \
-         patch("backend.game_finder.DotaGameFinder.read_steam_inf", return_value={"clientversion": "6944"}):
+         patch("dotacore.backend.game_finder.DotaGameFinder.find_installation", return_value=mock_dota_dir), \
+         patch("dotacore.backend.game_finder.DotaGameFinder.read_steam_inf", return_value={"clientversion": "6944"}):
         code = app.start()
 
     assert code == 0
@@ -176,8 +176,8 @@ def test_download_replay_skips_existing_unless_force(tmp_path: Path, capsys):
          patch.object(app_skip.api, "check_valve_replay_status") as mock_head, \
          patch.object(app_skip.downloader, "download") as mock_dl, \
          patch.object(app_skip.downloader, "inspect_demo_header", return_value={"server_version": "v6944"}), \
-         patch("backend.game_finder.DotaGameFinder.find_installation", return_value=mock_dota_dir), \
-         patch("backend.game_finder.DotaGameFinder.read_steam_inf", return_value={"clientversion": "6944"}):
+         patch("dotacore.backend.game_finder.DotaGameFinder.find_installation", return_value=mock_dota_dir), \
+         patch("dotacore.backend.game_finder.DotaGameFinder.read_steam_inf", return_value={"clientversion": "6944"}):
         code = app_skip.start()
 
     assert code == 0
@@ -195,8 +195,8 @@ def test_download_replay_skips_existing_unless_force(tmp_path: Path, capsys):
          patch.object(app_force.downloader, "detect_format", return_value="zstd"), \
          patch.object(app_force.downloader, "decompress", return_value=existing_dem), \
          patch.object(app_force.downloader, "inspect_demo_header", return_value={"server_version": "v6944"}), \
-         patch("backend.game_finder.DotaGameFinder.find_installation", return_value=mock_dota_dir), \
-         patch("backend.game_finder.DotaGameFinder.read_steam_inf", return_value={"clientversion": "6944"}):
+         patch("dotacore.backend.game_finder.DotaGameFinder.find_installation", return_value=mock_dota_dir), \
+         patch("dotacore.backend.game_finder.DotaGameFinder.read_steam_inf", return_value={"clientversion": "6944"}):
         mock_dl_force.side_effect = lambda url, dest_path, progress_cb=None: (
             dest_path.write_bytes(b"new") or dest_path
         )
@@ -224,7 +224,7 @@ def test_download_replay_fallback_when_dota_not_found(tmp_path: Path, capsys):
          patch.object(app.downloader, "detect_format", return_value="zstd"), \
          patch.object(app.downloader, "decompress", return_value=fallback_dem), \
          patch.object(app.downloader, "inspect_demo_header", return_value={}), \
-         patch("backend.game_finder.DotaGameFinder.find_installation", return_value=None):
+         patch("dotacore.backend.game_finder.DotaGameFinder.find_installation", return_value=None):
         def fake_download(url: str, dest_path: Path, progress_cb=None) -> Path:
             dest_path.write_bytes(b"data")
             fallback_dem.write_bytes(b"PBDEMS2\x00")
@@ -263,7 +263,7 @@ def test_download_replay_custom_output_dir_overrides_dota_folder(tmp_path: Path)
          patch.object(app.downloader, "detect_format", return_value="bz2"), \
          patch.object(app.downloader, "decompress") as mock_dec, \
          patch.object(app.downloader, "inspect_demo_header", return_value={}), \
-         patch("backend.game_finder.DotaGameFinder.find_installation", return_value=mock_dota_dir) as mock_find:
+         patch("dotacore.backend.game_finder.DotaGameFinder.find_installation", return_value=mock_dota_dir) as mock_find:
         def fake_dl(url, dest_path, progress_cb=None):
             assert dest_path.parent == custom_dir.resolve()
             dest_path.write_bytes(b"archive")
@@ -368,7 +368,7 @@ def test_profile_lookup_with_pagination(capsys):
     out = capsys.readouterr().out
     assert "9000000011" in out
     assert "--offset 15" in out
-    assert "python dotacore.py -m <match_id>" in out
+    assert "dotacore -m <match_id>" in out
 
 
 def test_error_exit_codes(capsys):

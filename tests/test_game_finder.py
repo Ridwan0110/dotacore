@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import tempfile
 from pathlib import Path
-from backend.game_finder import DotaGameFinder
+from dotacore.backend.game_finder import DotaGameFinder
 
 
 def test_read_steam_inf():

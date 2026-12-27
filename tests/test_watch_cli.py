@@ -5,9 +5,9 @@ from unittest.mock import patch
 
 import pytest
 
-import dotacore
-from backend.config import APP_VERSION
-from frontend.cli.watcher import MatchWatchRunner
+import dotacore.cli as dotacore
+from dotacore.backend.config import APP_VERSION
+from dotacore.frontend.cli.watcher import MatchWatchRunner
 
 
 def test_version_flag_prints_app_version(capsys):
@@ -90,7 +90,7 @@ def test_cli_flag_validation_errors(argv: list[str], expected_msg: str, capsys):
 
 
 def test_legacy_match_alias_dispatches():
-    with patch("dotacore.launch_ui", return_value=0) as mock_launch:
+    with patch("dotacore.cli.launch_ui", return_value=0) as mock_launch:
         code = dotacore.main(["--match", "9032315904", "--expanded-scoreboard"])
     assert code == 0
     kwargs = mock_launch.call_args.kwargs
@@ -114,7 +114,7 @@ def test_main_dispatches_watch_mode(tmp_path: Path):
     fake_log = tmp_path / "console.log"
     fake_log.write_text("", encoding="utf-8")
 
-    with patch("dotacore.MatchWatchRunner") as mock_runner_cls, patch("dotacore.launch_ui") as mock_launch:
+    with patch("dotacore.cli.MatchWatchRunner") as mock_runner_cls, patch("dotacore.cli.launch_ui") as mock_launch:
         mock_runner_cls.return_value.run.return_value = 0
         code = dotacore.main(
             [
@@ -138,7 +138,7 @@ def test_main_dispatches_watch_mode(tmp_path: Path):
 def test_main_dispatches_archive_watch_subcommand(tmp_path: Path):
     archive_dir = tmp_path / "store"
 
-    with patch("dotacore.MatchWatchRunner") as mock_runner_cls, patch("dotacore.launch_ui") as mock_launch:
+    with patch("dotacore.cli.MatchWatchRunner") as mock_runner_cls, patch("dotacore.cli.launch_ui") as mock_launch:
         mock_runner_cls.return_value.run.return_value = 0
         code = dotacore.main(
             [
