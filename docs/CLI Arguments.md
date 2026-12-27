@@ -13,7 +13,7 @@ Pass `--examples` (with or without `--help`) to print usage examples for a comma
 
 | Group | Argument Count | Flags |
 | --- | --- | --- |
-| `options` | 6 | `-h`, `--examples`, `--version`, `--ui`, `--provider`, `--dota-path` |
+| `options` | 4 | `-h`, `--examples`, `--version`, `--ui` |
 
 ## Argument Reference
 
@@ -25,8 +25,6 @@ Pass `--examples` (with or without `--help`) to print usage examples for a comma
 | `--examples` | flag | `False` | Show usage examples alongside help output and exit (implies --help) |
 | `--version`, `-V` | flag | — | Show program's version number and exit |
 | `--ui` | choice (`cli`) | `cli` | Frontend interface to launch (default: cli) |
-| `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml) |
-| `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override at runtime |
 
 ## Subcommands
 

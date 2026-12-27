@@ -63,7 +63,7 @@ dotacore match -m 9032315904 --expanded-scoreboard --download-replay
 
 Replay download options (used with `dotacore match --download-replay`):
 - `-o / --output-dir <dir>`: save to a custom folder instead of Dota 2's `game/dota/replays/`.
-- `--dota-path <dir>`: top-level runtime override for the Dota 2 installation directory (no longer requires `--download-replay`).
+- `--dota-path <dir>`: runtime override for the Dota 2 installation directory (available on `match`, `dota`, `archive copy`, and `failover server`).
 - `dota launch` subcommand: launch Dota 2 either via Steam URI (`--launch-mode steam_uri`, default) or directly (`--launch-mode direct`, with executable/OS/display safeguards), reusing the existing failover launchers. Accepts `--dota-path <dir>` (direct mode) and `--dota-launch-options "<opts>"`.
 - `dota status` subcommand: show whether Dota 2 is running, installation path, actual on-disk size, version/build metadata (`steam.inf` / `appmanifest_570.acf`), and the active or last-logged-in Steam profile. Accepts `--dota-path <dir>` and `--json`.
 - `--keep-archive`: keep the compressed archive alongside the `.dem` file.
