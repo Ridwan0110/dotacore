@@ -209,7 +209,7 @@ class CLIApp:
                 f"Next page: dotacore -p {account_id} --limit {self.limit} --offset {next_offset}"
             )
         self.ui.print_info(
-            "Inspect a match: dotacore -m <match_id> [--expanded-scoreboard] [--download-replay]"
+            "Inspect a match: dotacore match -m <match_id> [--expanded-scoreboard] [--download-replay]"
         )
         return 0
 

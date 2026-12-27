@@ -39,12 +39,22 @@ def test_no_args_prints_help_and_exits_zero(capsys):
     assert code == 0
     out = capsys.readouterr().out
     assert "usage:" in out
-    assert "--match-id" in out
-    assert "--match" in out
-    assert "-m" in out
-    assert "--expanded-scoreboard" in out
-    assert "--download-replay" in out
-    assert "--force" in out
+    assert "match" in out
+    assert "--match-id" not in out
+    assert "--expanded-scoreboard" not in out
+    assert "--download-replay" not in out
+    assert "--force" not in out
+
+    # `dotacore match` with no args prints match help and exits 0
+    code_match = dotacore.main(["match"])
+    assert code_match == 0
+    match_out = capsys.readouterr().out
+    assert "--match-id" in match_out
+    assert "--match" in match_out
+    assert "-m" in match_out
+    assert "--expanded-scoreboard" in match_out
+    assert "--download-replay" in match_out
+    assert "--force" in match_out
 
 
 def test_match_card_only(capsys):
@@ -368,7 +378,7 @@ def test_profile_lookup_with_pagination(capsys):
     out = capsys.readouterr().out
     assert "9000000011" in out
     assert "--offset 15" in out
-    assert "dotacore -m <match_id>" in out
+    assert "dotacore match -m <match_id>" in out
 
 
 def test_error_exit_codes(capsys):

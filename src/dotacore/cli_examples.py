@@ -25,22 +25,14 @@ class CLIExample:
 
 EXAMPLES_BY_COMMAND: Dict[str, Tuple[CLIExample, ...]] = {
     "": (
-        CLIExample("-m 9032315904", "Show match overview card"),
+        CLIExample("match -m 9032315904", "Show match overview card"),
         CLIExample(
-            "-m 9032315904 --expanded-scoreboard",
+            "match -m 9032315904 --expanded-scoreboard",
             "Show match overview card with 10-player scoreboard",
         ),
         CLIExample(
-            "-m 9032315904 --download-replay",
+            "match -m 9032315904 --download-replay",
             "Download and decompress replay into Dota 2's replays folder",
-        ),
-        CLIExample(
-            "-m https://www.dotabuff.com/matches/9032315904 --expanded-scoreboard --download-replay",
-            "Look up a match URL, show scoreboard, and download replay",
-        ),
-        CLIExample(
-            "-m 9032315904 --download-replay -o ./my_replays --keep-archive",
-            "Save replay to a custom folder and keep the compressed archive",
         ),
         CLIExample(
             "-p 86745124 --limit 10 --offset 0",
@@ -52,6 +44,25 @@ EXAMPLES_BY_COMMAND: Dict[str, Tuple[CLIExample, ...]] = {
         ),
         CLIExample("dota launch", "Launch Dota 2 via Steam URI"),
         CLIExample("dota status", "Show local Dota 2 and Steam profile status"),
+    ),
+    "match": (
+        CLIExample("match -m 9032315904", "Show match overview card"),
+        CLIExample(
+            "match -m 9032315904 --expanded-scoreboard",
+            "Show match overview card with 10-player scoreboard",
+        ),
+        CLIExample(
+            "match -m 9032315904 --download-replay",
+            "Download and decompress replay into Dota 2's replays folder",
+        ),
+        CLIExample(
+            "match -m https://www.dotabuff.com/matches/9032315904 --expanded-scoreboard --download-replay",
+            "Look up a match URL, show scoreboard, and download replay",
+        ),
+        CLIExample(
+            "match -m 9032315904 --download-replay -o ./my_replays --keep-archive",
+            "Save replay to a custom folder and keep the compressed archive",
+        ),
     ),
     "archive": (
         CLIExample("archive -p 86745124 --watch", "Start background replay archiving for a profile"),

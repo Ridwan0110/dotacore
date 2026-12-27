@@ -47,12 +47,15 @@ def test_every_example_parses_and_validates(command_key: str, example):
     normalized = cli._normalize_dota_launch_options_argv(tokens)
     args = parser.parse_args(normalized)
     cli._validate_top_level_not_mixed_with_subcommand(parser, args, tokens)
-    cli._validate_args(parser, args)
+    if getattr(args, "command", None) == "match":
+        cli._validate_match_args(parser, args)
+    else:
+        cli._validate_args(parser, args)
     assert example.description.strip(), f"Example missing description: {example.full_command}"
 
 
 def test_default_help_omits_examples(capsys):
-    for argv in (["--help"], ["archive", "--help"], ["dota", "launch", "--help"]):
+    for argv in (["--help"], ["match", "--help"], ["archive", "--help"], ["dota", "launch", "--help"]):
         with pytest.raises(SystemExit) as exc:
             cli.main(argv)
         assert exc.value.code == 0
@@ -64,9 +67,11 @@ def test_default_help_omits_examples(capsys):
 @pytest.mark.parametrize(
     "argv,expected_snippet",
     [
-        (["--examples"], "dotacore -m 9032315904"),
-        (["--help", "--examples"], "dotacore -m 9032315904"),
-        (["--examples", "--help"], "dotacore -m 9032315904"),
+        (["--examples"], "dotacore match -m 9032315904"),
+        (["--help", "--examples"], "dotacore match -m 9032315904"),
+        (["--examples", "--help"], "dotacore match -m 9032315904"),
+        (["match", "--examples"], "dotacore match -m 9032315904 --expanded-scoreboard"),
+        (["match", "--help", "--examples"], "dotacore match -m 9032315904 --download-replay"),
         (["archive", "--examples"], "dotacore archive -p 86745124 --watch"),
         (["archive", "--help", "--examples"], "dotacore archive list"),
         (["credentials", "--examples"], "dotacore credentials set stratz_api_key"),
@@ -89,7 +94,7 @@ def test_examples_flag_never_executes_command(capsys):
     with patch("dotacore.cli.launch_ui") as mock_launch, patch(
         "dotacore.cli.MatchWatchRunner"
     ) as mock_watch:
-        assert cli.main(["-m", "9032315904", "--examples"]) == 0
+        assert cli.main(["match", "-m", "9032315904", "--examples"]) == 0
         out_root = capsys.readouterr().out
         assert "Examples:" in out_root
 

@@ -122,7 +122,7 @@ def test_dotacore_cli_config_subcommand_and_provider_flag(
 
     # --provider flag passes provider_name to launch_ui
     with patch("dotacore.cli.launch_ui", return_value=0) as mock_launch:
-        assert dotacore.main(["--provider", "stratz", "-m", "123456"]) == 0
+        assert dotacore.main(["match", "--provider", "stratz", "-m", "123456"]) == 0
         assert mock_launch.call_args.kwargs["provider_name"] == "stratz"
 
     # --provider works inside archive subcommand too

@@ -53,23 +53,27 @@ def test_unknown_flag_errors(capsys):
 @pytest.mark.parametrize(
     "argv, expected_msg",
     [
-        (["--expanded-scoreboard"], "--expanded-scoreboard requires --match-id"),
-        (["--download-replay"], "--download-replay requires --match-id"),
-        (["-m", "9032315904", "--output-dir", "out"], "--output-dir requires --download-replay"),
-        (["-m", "9032315904", "--keep-archive"], "--keep-archive requires --download-replay"),
-        (["-m", "9032315904", "--no-decompress"], "--no-decompress requires --download-replay"),
-        (["-m", "9032315904", "--no-parse"], "--no-parse requires --download-replay"),
-        (["-m", "9032315904", "--force"], "--force requires --download-replay"),
+        (["-m", "9032315904"], "invalid choice: '9032315904'"),
+        (["--match-id", "9032315904"], "invalid choice: '9032315904'"),
+        (["--expanded-scoreboard"], "unrecognized arguments"),
+        (["--download-replay"], "unrecognized arguments"),
+        (["match", "--expanded-scoreboard"], "--expanded-scoreboard requires --match-id"),
+        (["match", "--download-replay"], "--download-replay requires --match-id"),
+        (["match", "-m", "9032315904", "--output-dir", "out"], "--output-dir requires --download-replay"),
+        (["match", "-m", "9032315904", "--keep-archive"], "--keep-archive requires --download-replay"),
+        (["match", "-m", "9032315904", "--no-decompress"], "--no-decompress requires --download-replay"),
+        (["match", "-m", "9032315904", "--no-parse"], "--no-parse requires --download-replay"),
+        (["match", "-m", "9032315904", "--force"], "--force requires --download-replay"),
         (
-            ["-m", "9032315904", "--download-replay", "--keep-archive", "--no-decompress"],
+            ["match", "-m", "9032315904", "--download-replay", "--keep-archive", "--no-decompress"],
             "--keep-archive cannot be used with --no-decompress",
         ),
+        (["match", "--dota-path", "dota_dir"], "--match-id is required for 'dotacore match'"),
+        (["match", "--provider", "stratz"], "--match-id is required for 'dotacore match'"),
         (["--limit", "5"], "--limit requires --profile"),
         (["--offset", "10"], "--offset requires --profile"),
         (["-p", "86745124", "--limit", "0"], "--limit must be at least 1"),
         (["-p", "86745124", "--offset", "-1"], "--offset must be 0 or greater"),
-        (["-m", "9032315904", "-p", "86745124"], "cannot be used together"),
-        (["-m", "9032315904", "--watch"], "cannot be used together"),
         (["--dota-log-path", "console.log"], "--dota-log-path requires --watch"),
         (["--watch", "-p", "86745124"], "--profile cannot be used with top-level --watch"),
         (["--archive-dir", "store"], "invalid choice: 'store'"),
@@ -89,14 +93,27 @@ def test_cli_flag_validation_errors(argv: list[str], expected_msg: str, capsys):
     assert expected_msg in capsys.readouterr().err
 
 
-def test_legacy_match_alias_dispatches():
+def test_match_subcommand_dispatches(tmp_path: Path):
     with patch("dotacore.cli.launch_ui", return_value=0) as mock_launch:
-        code = dotacore.main(["--match", "9032315904", "--expanded-scoreboard"])
+        code = dotacore.main(
+            [
+                "match",
+                "--match",
+                "9032315904",
+                "-e",
+                "--provider",
+                "stratz",
+                "--dota-path",
+                str(tmp_path),
+            ]
+        )
     assert code == 0
     kwargs = mock_launch.call_args.kwargs
     assert kwargs["match_id"] == "9032315904"
     assert kwargs["expanded_scoreboard"] is True
     assert kwargs["download_replay"] is False
+    assert kwargs["provider_name"] == "stratz"
+    assert kwargs["dota_path"] == tmp_path
 
 
 def test_watch_with_no_tasks_warns_and_exits_nonzero():

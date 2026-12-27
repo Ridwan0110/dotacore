@@ -90,57 +90,6 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
         help="Explicit Dota 2 installation directory override at runtime",
     )
 
-    match_group = parser.add_argument_group("match lookup & replays")
-    match_group.add_argument(
-        "--match-id",
-        "--match",
-        "-m",
-        dest="match_id",
-        metavar="ID_OR_URL",
-        type=str,
-        default=None,
-        help="Match ID or URL (OpenDota, Dotabuff, Stratz) to look up (aliases: --match, -m)",
-    )
-    match_group.add_argument(
-        "--expanded-scoreboard",
-        action="store_true",
-        help="Show the detailed 10-player scoreboard alongside the match card (requires --match-id)",
-    )
-    match_group.add_argument(
-        "--download-replay",
-        action="store_true",
-        help="Download, decompress, and save replay to Dota 2's replays folder (requires --match-id)",
-    )
-    match_group.add_argument(
-        "--output-dir",
-        "-o",
-        metavar="DIR",
-        type=str,
-        default=None,
-        help="Save replay to a custom directory instead of Dota 2's replays folder (requires --download-replay)",
-    )
-    match_group.add_argument(
-        "--keep-archive",
-        action="store_true",
-        help="Keep the compressed archive file alongside the decompressed .dem (requires --download-replay)",
-    )
-    match_group.add_argument(
-        "--no-decompress",
-        action="store_true",
-        help="Save the raw compressed archive without decompressing to .dem (requires --download-replay)",
-    )
-    match_group.add_argument(
-        "--no-parse",
-        action="store_true",
-        help="Do not request/wait for an OpenDota parse job if replay info is missing (requires --download-replay)",
-    )
-    match_group.add_argument(
-        "--force",
-        "-f",
-        action="store_true",
-        help="Overwrite an existing replay file instead of skipping download (requires --download-replay)",
-    )
-
     profile_group = parser.add_argument_group("player profile history")
     profile_group.add_argument(
         "--profile",
@@ -199,6 +148,82 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
         dest="command",
         title="subcommands",
         metavar="COMMAND",
+    )
+
+    match_parser = subparsers.add_parser(
+        "match",
+        parents=[examples_parent],
+        help="Look up match details, scoreboards, and download replays",
+        description=(
+            "Fetch match overview cards, 10-player scoreboards, and download/decompress "
+            "Dota 2 replay files from Valve CDN servers (reusing local archives when available)."
+        ),
+        epilog=format_epilog("match") if include_examples else None,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    match_parser.add_argument(
+        "--provider",
+        choices=SUPPORTED_API_PROVIDERS,
+        default=None,
+        help="One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml)",
+    )
+    match_parser.add_argument(
+        "--dota-path",
+        metavar="DIR",
+        type=str,
+        default=None,
+        help="Explicit Dota 2 installation directory override at runtime",
+    )
+    match_lookup_group = match_parser.add_argument_group("match lookup & replays")
+    match_lookup_group.add_argument(
+        "--match-id",
+        "--match",
+        "-m",
+        dest="match_id",
+        metavar="ID_OR_URL",
+        type=str,
+        default=None,
+        help="Match ID or URL (OpenDota, Dotabuff, Stratz) to look up (aliases: --match, -m)",
+    )
+    match_lookup_group.add_argument(
+        "--expanded-scoreboard",
+        "-e",
+        action="store_true",
+        help="Show the detailed 10-player scoreboard alongside the match card (requires --match-id)",
+    )
+    match_lookup_group.add_argument(
+        "--download-replay",
+        action="store_true",
+        help="Download, decompress, and save replay to Dota 2's replays folder (requires --match-id)",
+    )
+    match_lookup_group.add_argument(
+        "--output-dir",
+        "-o",
+        metavar="DIR",
+        type=str,
+        default=None,
+        help="Save replay to a custom directory instead of Dota 2's replays folder (requires --download-replay)",
+    )
+    match_lookup_group.add_argument(
+        "--keep-archive",
+        action="store_true",
+        help="Keep the compressed archive file alongside the decompressed .dem (requires --download-replay)",
+    )
+    match_lookup_group.add_argument(
+        "--no-decompress",
+        action="store_true",
+        help="Save the raw compressed archive without decompressing to .dem (requires --download-replay)",
+    )
+    match_lookup_group.add_argument(
+        "--no-parse",
+        action="store_true",
+        help="Do not request/wait for an OpenDota parse job if replay info is missing (requires --download-replay)",
+    )
+    match_lookup_group.add_argument(
+        "--force",
+        "-f",
+        action="store_true",
+        help="Overwrite an existing replay file instead of skipping download (requires --download-replay)",
     )
 
     archive_dir_parent = argparse.ArgumentParser(add_help=False)
@@ -1077,21 +1102,8 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
     return parser
 
 
-def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    """Validate flag combinations and fail fast with exit code 2 on misuse."""
-    if getattr(args, "command", None) is not None:
-        return
-
-    if args.match_id is not None and args.profile_id is not None:
-        parser.error("--match-id and --profile cannot be used together.")
-    if args.match_id is not None and args.watch:
-        parser.error("--match-id and --watch cannot be used together.")
-    if args.profile_id is not None and args.watch:
-        parser.error(
-            "--profile cannot be used with top-level --watch. "
-            "Use: dotacore archive -p <profile_id> --watch"
-        )
-
+def _validate_match_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Validate flag combinations for `dotacore match` and fail fast with exit code 2."""
     if args.expanded_scoreboard and args.match_id is None:
         parser.error("--expanded-scoreboard requires --match-id.")
     if args.download_replay and args.match_id is None:
@@ -1110,6 +1122,21 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
 
     if args.keep_archive and args.no_decompress:
         parser.error("--keep-archive cannot be used with --no-decompress.")
+
+    if args.match_id is None:
+        parser.error("--match-id is required for 'dotacore match'.")
+
+
+def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Validate flag combinations and fail fast with exit code 2 on misuse."""
+    if getattr(args, "command", None) is not None:
+        return
+
+    if args.profile_id is not None and args.watch:
+        parser.error(
+            "--profile cannot be used with top-level --watch. "
+            "Use: dotacore archive -p <profile_id> --watch"
+        )
 
     if args.limit is not None:
         if args.profile_id is None:
@@ -1421,6 +1448,46 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     selected_provider: Optional[str] = getattr(args, "provider", None)
 
+    if getattr(args, "command", None) == "match":
+        has_any_match_arg = any(
+            (
+                args.match_id is not None,
+                args.expanded_scoreboard,
+                args.download_replay,
+                args.output_dir is not None,
+                args.keep_archive,
+                args.no_decompress,
+                args.no_parse,
+                args.force,
+                args.dota_path is not None,
+                selected_provider is not None,
+            )
+        )
+        if not has_any_match_arg:
+            match_parser = _get_subparser(parser, "match")
+            if match_parser is not None:
+                match_parser.print_help()
+            else:
+                parser.print_help()
+            return 0
+
+        _validate_match_args(parser, args)
+        selected_dota_path = Path(args.dota_path) if args.dota_path else None
+        result = launch_ui(
+            name="cli",
+            match_id=args.match_id,
+            expanded_scoreboard=args.expanded_scoreboard,
+            download_replay=args.download_replay,
+            output_dir=Path(args.output_dir) if args.output_dir else None,
+            dota_path=selected_dota_path,
+            auto_decompress=not args.no_decompress,
+            keep_archive=args.keep_archive,
+            auto_parse=not args.no_parse,
+            force=args.force,
+            provider_name=selected_provider,
+        )
+        return result if isinstance(result, int) and not isinstance(result, bool) else 0
+
     if getattr(args, "command", None) in ("archive", "archives", "replay", "replays"):
         archive_action = getattr(args, "archive_command", None)
         archive_dir_val = getattr(args, "archive_dir", None)
@@ -1725,8 +1792,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     _validate_args(parser, args)
 
     has_action = (
-        args.match_id is not None
-        or args.profile_id is not None
+        args.profile_id is not None
         or args.watch
         or args.ui != "cli"
     )
@@ -1753,7 +1819,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         result = launch_ui(
             name=args.ui,
             profile_id=args.profile_id,
-            match_id=args.match_id,
             provider_name=selected_provider,
         )
         return result if isinstance(result, int) and not isinstance(result, bool) else 0
@@ -1761,17 +1826,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     result = launch_ui(
         name="cli",
         profile_id=args.profile_id,
-        match_id=args.match_id,
         limit=args.limit if args.limit is not None else 10,
         offset=args.offset if args.offset is not None else 0,
-        expanded_scoreboard=args.expanded_scoreboard,
-        download_replay=args.download_replay,
-        output_dir=Path(args.output_dir) if args.output_dir else None,
         dota_path=selected_dota_path,
-        auto_decompress=not args.no_decompress,
-        keep_archive=args.keep_archive,
-        auto_parse=not args.no_parse,
-        force=args.force,
         provider_name=selected_provider,
     )
     return result if isinstance(result, int) and not isinstance(result, bool) else 0

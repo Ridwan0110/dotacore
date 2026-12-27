@@ -18,17 +18,26 @@ def _all_arguments(spec: dict) -> list[dict]:
 def test_collect_cli_spec_captures_groups_and_aliases():
     spec = collect_cli_spec()
     assert spec["schema_version"] == 1
-    assert len(spec["groups"]) >= 4
+    assert len(spec["groups"]) >= 3
     assert len(spec["examples"]) >= 1
     assert len(spec["exit_codes"]) == 4
 
     by_dest = {arg["dest"]: arg for arg in _all_arguments(spec)}
-    assert by_dest["match_id"]["flags"] == ["--match-id", "--match", "-m"]
-    assert by_dest["output_dir"]["flags"] == ["--output-dir", "-o"]
     assert by_dest["profile_id"]["flags"] == ["--profile", "-p"]
-    assert by_dest["expanded_scoreboard"]["value"] == "flag"
-    assert by_dest["force"]["value"] == "flag"
     assert by_dest["ui"]["default"] == "cli"
+    assert "match_id" not in by_dest
+
+    match_cmd = next(cmd for cmd in spec["subcommands"] if cmd["name"] == "match")
+    match_args = {
+        arg["dest"]: arg
+        for group in match_cmd["groups"]
+        for arg in group["arguments"]
+    }
+    assert match_args["match_id"]["flags"] == ["--match-id", "--match", "-m"]
+    assert match_args["output_dir"]["flags"] == ["--output-dir", "-o"]
+    assert match_args["expanded_scoreboard"]["flags"] == ["--expanded-scoreboard", "-e"]
+    assert match_args["expanded_scoreboard"]["value"] == "flag"
+    assert match_args["force"]["value"] == "flag"
 
 
 def test_cli_docs_generation_ignores_dotacore_ui_env(monkeypatch):
@@ -46,7 +55,9 @@ def test_generate_cli_docs_json_output(tmp_path: Path, capsys):
     assert code == 0
     stdout_payload = json.loads(capsys.readouterr().out)
     assert stdout_payload["schema_version"] == 1
-    assert any(g["title"] == "match lookup & replays" for g in stdout_payload["groups"])
+    assert any(cmd["name"] == "match" for cmd in stdout_payload["subcommands"])
+    match_cmd = next(cmd for cmd in stdout_payload["subcommands"] if cmd["name"] == "match")
+    assert any(g["title"] == "match lookup & replays" for g in match_cmd["groups"])
 
     out_file = tmp_path / "cli.json"
     code = main(["--json", "--output", str(out_file)])
