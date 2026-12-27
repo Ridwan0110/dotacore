@@ -113,6 +113,7 @@ Start continuous background replay archiving with `-p <id>`, or manage locally a
 | `--archive-interval` | `HOURS` | — | Hours between archive checks (default: 6; requires --profile) |
 | `--limit` | `N` | — | Number of recent matches to scan per cycle (default: 10; requires --profile) |
 | `--no-parse` | flag | `False` | Do not request/wait for an OpenDota parse job if replay info is missing (requires --profile) |
+| `--daemon`, `-d` | flag | `False` | Run archiving in an isolated background daemon process (global archive lock) |
 
 **archiving filters (session only; require --profile)**
 
@@ -333,7 +334,7 @@ Display the effective value and active source (env, config, or default).
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
-| `key` | choice (`api.provider`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.steam_id`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.steam_id, failover.target_url, failover.timeout_seconds) |
+| `key` | choice (`api.provider`, `daemon.auto_accept_restore_focus`, `daemon.tasks`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.steam_id`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, daemon.auto_accept_restore_focus, daemon.tasks, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.steam_id, failover.target_url, failover.timeout_seconds) |
 
 **options**
 
@@ -351,7 +352,7 @@ Save a setting in ~/.dotacore/config.yaml (or --config-path).
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
-| `key` | choice (`api.provider`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.steam_id`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.steam_id, failover.target_url, failover.timeout_seconds) |
+| `key` | choice (`api.provider`, `daemon.auto_accept_restore_focus`, `daemon.tasks`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.steam_id`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, daemon.auto_accept_restore_focus, daemon.tasks, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.steam_id, failover.target_url, failover.timeout_seconds) |
 | `value` | `VALUE` | — | Value to assign to the configuration key |
 
 **options**
@@ -369,7 +370,7 @@ Delete a key from ~/.dotacore/config.yaml without changing env vars.
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
-| `key` | choice (`api.provider`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.steam_id`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.steam_id, failover.target_url, failover.timeout_seconds) |
+| `key` | choice (`api.provider`, `daemon.auto_accept_restore_focus`, `daemon.tasks`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.steam_id`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, daemon.auto_accept_restore_focus, daemon.tasks, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.steam_id, failover.target_url, failover.timeout_seconds) |
 
 **options**
 
@@ -438,6 +439,7 @@ Start the authenticated HTTP dead-man switch listener on the backup machine.
 | `--dota-launch-options` | `OPTS` | — | Raw Dota 2 launch options string passed on failover launch (quote it, e.g. "-novid -condebug") |
 | `--skip-auto-switch` | flag | `False` | Do not auto-switch mismatched Steam accounts at server startup (only report readiness) |
 | `--dry-run` | flag | `False` | Log and notify on trigger without actually launching Dota 2 |
+| `--daemon`, `-d` | flag | `False` | Run the failover server in an isolated background daemon process |
 
 #### `dotacore failover send` (alias: `heartbeat`)
 
@@ -455,6 +457,7 @@ Monitor local Dota 2 state and send heartbeats; sends stand-down on clean exit.
 | `--ready-mode` | choice (`match`, `dota`, `always`) | — | Condition to mark backup ready (overrides failover.ready_mode; default: match) |
 | `--sender-id` | `NAME` | — | Identifier reported to the backup server (default: hostname) |
 | `--dota-log-path` | `PATH` | — | Custom path to Dota 2 game/dota/console.log for --ready-mode match |
+| `--daemon`, `-d` | flag | `False` | Run the failover sender in an isolated background daemon process |
 
 #### `dotacore failover status`
 
@@ -584,6 +587,7 @@ Tail Dota 2's game/dota/console.log (requires -condebug) and automatically focus
 | `--dry-run` | flag | `False` | Log intended focus/Enter/restore actions without touching window focus or input |
 | `--dota-log-path` | `PATH` | — | Custom path to Dota 2 game/dota/console.log (useful for custom installs or offline testing) |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override |
+| `--daemon`, `-d` | flag | `False` | Run auto-accept in an isolated background daemon process |
 
 **Examples**
 
@@ -593,6 +597,135 @@ Tail Dota 2's game/dota/console.log (requires -condebug) and automatically focus
 | `dotacore dota auto-accept --restore-focus` | Return focus to the previous window after match accept is confirmed |
 | `dotacore dota accept --dry-run` | Preview auto-accept actions without changing focus or sending keys (alias: accept) |
 | `dotacore dota auto-accept --dota-log-path "./console.log"` | Monitor a custom console.log path for offline testing |
+
+### `dotacore daemon` (alias: `agent`)
+
+Manage DotaCore's windowless user-session background daemon. Runs in the logged-in desktop session (never Session 0) so desktop features like auto-accept and Steam launch keep working seamlessly.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--examples` | flag | — | Show usage examples alongside help output and exit (implies --help) |
+
+**Examples**
+
+| Command | Description |
+| --- | --- |
+| `dotacore daemon start --tasks auto-accept,failover-send` | Start background daemon running auto-accept and failover heartbeats |
+| `dotacore daemon status` | Show daemon PID, uptime, tasks, and autostart state |
+| `dotacore daemon status --json` | Print daemon status as machine-readable JSON |
+| `dotacore daemon logs --lines 100` | Show the last 100 lines of daemon.log |
+| `dotacore daemon logs --follow` | Stream new daemon log lines until Ctrl+C |
+| `dotacore daemon stop` | Gracefully stop the background daemon |
+| `dotacore daemon stop --task archive` | Stop an ephemeral archive daemon |
+| `dotacore daemon stop --all` | Stop primary and all ephemeral daemons |
+| `dotacore daemon restart` | Restart the background daemon |
+| `dotacore daemon install` | Register daemon to start automatically at login (reads config.yaml) |
+| `dotacore daemon uninstall` | Remove login autostart registration |
+
+#### `dotacore daemon start`
+
+Launch the detached daemon worker running configured or specified tasks.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--tasks` | `LIST` | — | Comma-separated tasks to run (overrides daemon.tasks; choices: auto-accept, failover-send, failover-server) |
+| `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override |
+| `--dota-log-path` | `PATH` | — | Custom path to Dota 2 game/dota/console.log |
+| `--restore-focus` | flag | — | Restore previous window focus after auto-accept confirms a match |
+| `--no-restore-focus` | flag | — | Disable restoring previous window focus after auto-accept |
+
+#### `dotacore daemon stop`
+
+Request clean shutdown so failover senders emit stand-down before exiting.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--task` | choice (`auto-accept`, `failover-send`, `failover-server`, `archive`) | — | Stop a specific ephemeral daemon task instead of the primary daemon |
+| `--all` | flag | `False` | Stop the primary daemon and all running ephemeral daemons |
+
+#### `dotacore daemon restart`
+
+Gracefully stop the daemon (if running) and start it again.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--tasks` | `LIST` | — | Comma-separated tasks to run (overrides daemon.tasks; choices: auto-accept, failover-send, failover-server) |
+| `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override |
+| `--dota-log-path` | `PATH` | — | Custom path to Dota 2 game/dota/console.log |
+| `--restore-focus` | flag | — | Restore previous window focus after auto-accept confirms a match |
+| `--no-restore-focus` | flag | — | Disable restoring previous window focus after auto-accept |
+
+#### `dotacore daemon status`
+
+Inspect the local user-session daemon status snapshot, ephemeral tasks, and OS login autostart.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--json` | flag | `False` | Print output as machine-readable JSON |
+
+#### `dotacore daemon logs`
+
+Print the last N lines of the rotating primary or ephemeral daemon log file.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+| `--task` | choice (`auto-accept`, `failover-send`, `failover-server`, `archive`) | — | View logs for a specific ephemeral daemon task instead of the primary daemon |
+| `--lines`, `-n` | `N` | `50` | Number of trailing log lines to print (default: 50) |
+| `--follow`, `-f` | flag | `False` | Keep streaming new log lines until Ctrl+C |
+
+#### `dotacore daemon install`
+
+Install user-session autostart (Windows Task Scheduler InteractiveToken, Linux systemd --user unit, or macOS launchd LaunchAgent). Always reads daemon.tasks and settings dynamically from config.yaml at login.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
+
+#### `dotacore daemon uninstall`
+
+Unregister the OS login autostart entry for DotaCore's daemon.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
+| `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
 
 ## Examples
 
@@ -605,6 +738,7 @@ Tail Dota 2's game/dota/console.log (requires -condebug) and automatically focus
 | `dotacore dota auto-accept` | Monitor console.log and auto-accept found matches |
 | `dotacore dota launch` | Launch Dota 2 via Steam URI |
 | `dotacore dota status` | Show local Dota 2 and Steam profile status |
+| `dotacore daemon start --tasks auto-accept` | Start the windowless background daemon |
 
 ## Exit Codes
 

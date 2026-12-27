@@ -17,6 +17,8 @@ This file documents all the variables (including environment) that is used as co
 - `failover.timeout_seconds`: Seconds without heartbeat while ready before backup launches Dota 2 (`5`–`120`; default: `15.0`), stored in `~/.dotacore/config.yaml`
 - `failover.interval_seconds`: Seconds between primary-to-backup failover heartbeats (`0.5`–`60`; default: `2.0`), stored in `~/.dotacore/config.yaml`
 - `failover.steam_id`: Optional Steam ID (32-bit account ID or 64-bit SteamID64; default: empty) verified before `failover server` launches Dota 2, stored in `~/.dotacore/config.yaml`
+- `daemon.tasks`: Comma-separated background daemon tasks to run (`auto-accept`, `failover-send`, `failover-server`; default: empty), stored in `~/.dotacore/config.yaml`
+- `daemon.auto_accept_restore_focus`: Restore previous window focus after daemon auto-accepts a match (`true`/`false`; default: `false`), stored in `~/.dotacore/config.yaml`
 
 # Environment Variables:
 
@@ -28,6 +30,8 @@ This file documents all the variables (including environment) that is used as co
 - `DOTACORE_CONFIG_DIR`: Directory containing DotaCore user config, encrypted credentials vault, API constants cache (`cache/`), and default replay archive (`replays/`) (default: `~/.dotacore`)
 - `DOTACORE_CONFIG_FILE`: Explicit path override for the user config file (default: `~/.dotacore/config.yaml`)
 - `DOTACORE_CREDENTIALS_FILE`: Explicit path override for the encrypted credentials vault (default: `~/.dotacore/credentials.enc.json`)
+- `DOTACORE_DAEMON_AUTO_ACCEPT_RESTORE_FOCUS`: Runtime override for `daemon.auto_accept_restore_focus` (`true`/`false`)
+- `DOTACORE_DAEMON_TASKS`: Runtime override for `daemon.tasks` (comma-separated task list)
 - `DOTACORE_DISCORD_WEBHOOK`: Optional Discord webhook URL notified when failover launches Dota 2 (runtime override over stored `discord_webhook`)
 - `DOTACORE_FAILOVER_BIND`: Runtime override for `failover.bind_host`
 - `DOTACORE_FAILOVER_INTERVAL`: Runtime override for `failover.interval_seconds`

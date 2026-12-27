@@ -35,6 +35,7 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `archive.matches` | `archive` | `stable` | `archive_profile_matches` | No |
 | `credentials.manage` | `credentials` | `stable` | `get_credential`, `set_credential`, `delete_credential`, `list_credential_statuses` | Yes |
 | `config.manage` | `config` | `stable` | `get_config`, `set_config`, `unset_config`, `list_config_entries` | No |
+| `daemon.manage` | `daemon` | `stable` | `get_daemon_status`, `start_daemon`, `start_ephemeral_daemon`, `stop_daemon`, `read_daemon_logs`, `install_daemon_autostart`, `uninstall_daemon_autostart` | No |
 
 ## Frontend Coverage Matrix
 
@@ -65,6 +66,7 @@ This document tracks all **implemented** backend capabilities, their Python API 
 | `archive.matches` | `supported` |
 | `credentials.manage` | `supported` |
 | `config.manage` | `supported` |
+| `daemon.manage` | `supported` |
 
 ## Capability Details
 
@@ -354,3 +356,21 @@ Read, update, reset, and list persistent non-secret settings (such as api.provid
   - `set_config(key: str, value: Any) -> Any` — Validate and persist a configuration key in ~/.dotacore/config.yaml.
   - `unset_config(key: str) -> bool` — Remove a persisted configuration key so it reverts to its default value.
   - `list_config_entries() -> list[ConfigEntry]` — Return resolved snapshots for all known configuration keys.
+
+### Domain: `daemon`
+
+#### `daemon.manage` — Background User-Session Daemon
+
+Start, stop, restart, inspect, tail logs, and configure login autostart for DotaCore's windowless user-session background daemon (plus isolated ephemeral -d daemons with per-task locks).
+
+- **Status:** `stable`
+- **Runtime condition:** Runs in the logged-in user session (Task Scheduler InteractiveToken on Windows, systemd --user on Linux, launchd LaunchAgent on macOS) so desktop features like auto-accept keep working.
+- **Runtime probe attached:** No
+- **Methods:**
+  - `get_daemon_status(base_dir: Optional[Path] = None, check_autostart: bool = True, current_config_snapshot: Optional[dict[str, Any]] = None) -> DaemonStatus` — Return the current status snapshot of the primary daemon and running ephemeral daemons.
+  - `start_daemon(tasks: list[str] | tuple[str, ...], base_dir: Optional[Path] = None, config_path: Optional[Path] = None, vault_path: Optional[Path] = None, dota_path: Optional[Path] = None, dota_log_path: Optional[Path] = None, restore_focus: Optional[bool] = None, from_config: bool = False) -> DaemonOperationResult` — Spawn the detached windowless background daemon worker.
+  - `start_ephemeral_daemon(task_key: str, forwarded_argv: list[str] | tuple[str, ...], base_dir: Optional[Path] = None) -> DaemonOperationResult` — Spawn an isolated ephemeral daemon worker guarded by a per-task lock.
+  - `stop_daemon(task: Optional[str] = None, stop_all: bool = False, base_dir: Optional[Path] = None, timeout_seconds: float = 10.0, reason: str = 'daemon_stop') -> DaemonOperationResult` — Request graceful shutdown of the primary daemon, an ephemeral task, or all.
+  - `read_daemon_logs(base_dir: Optional[Path] = None, lines: int = 50, task: Optional[str] = None) -> list[str]` — Read the trailing lines of the primary or ephemeral daemon log file.
+  - `install_daemon_autostart(base_dir: Optional[Path] = None, config_path: Optional[Path] = None, vault_path: Optional[Path] = None) -> DaemonOperationResult` — Register OS login autostart that always reads daemon tasks from config.yaml.
+  - `uninstall_daemon_autostart(base_dir: Optional[Path] = None) -> DaemonOperationResult` — Remove OS login autostart for the background daemon.

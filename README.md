@@ -92,6 +92,26 @@ Monitoring commands (`dota auto-accept`, `archive -p <id>`, `failover server`, `
 dotacore dota auto-accept
 ```
 
+To run `auto-accept` and/or `failover` silently with **no open terminal window** (in your logged-in user session, avoiding Windows Session 0 isolation), use `dotacore daemon` (alias: `agent`):
+
+```bash
+dotacore config set daemon.tasks auto-accept,failover-send
+dotacore daemon start
+dotacore daemon status
+dotacore daemon logs --follow
+dotacore daemon stop
+
+# Auto-start at user login (always reads daemon.tasks from config.yaml)
+dotacore daemon install
+dotacore daemon uninstall
+
+# Or send any single continuous command to its own isolated ephemeral daemon (-d / --daemon)
+dotacore dota auto-accept -d
+dotacore archive -p 86745124 -d
+dotacore failover send -d
+dotacore daemon stop --task archive   # or --all
+```
+
 Optional `dota auto-accept` flags:
 - `--restore-focus`: return focus to the previous window after match accept is confirmed (skips with a warning if that window was closed).
 - `--dry-run`: log intended focus/`Enter`/restore actions without changing focus or sending keys.

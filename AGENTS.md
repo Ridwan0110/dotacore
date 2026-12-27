@@ -53,7 +53,7 @@ Welcome to the **DotaCore** codebase. This guide provides AI agents and human de
 * **Decoupled Architecture**: The `dotacore.backend` package is completely independent of `dotacore.frontend`/UI. The `dotacore.frontend` package depends on the backend.
 * **Plug-and-Play Frontends**: UIs implement the `dotacore.backend.interfaces.BaseUI` contract and can be registered in `dotacore.frontend.registry` (`cli`, future `tui`, `web`, `gui`, etc.).
 * **Installable Wheel Layout (`src/dotacore/`)**: Code is packaged via `pyproject.toml` (`hatchling`) with console script `dotacore = "dotacore.cli:main"` (`dotacore.exe` on Windows) and `python -m dotacore`. Persistent config, credentials, API constants cache (`cache/`), and default archived replays (`replays/`) all live under `~/.dotacore/` (or `DOTACORE_CONFIG_DIR`).
-* **Non-Interactive CLI Experience**: Passing no args prints `--help` and exits `0`. Commands execute non-interactively based on subcommands (`match`, `player`/`profile`, `archive`, `credentials`, `config`, `failover`, `dota`/`game`) and return proper exit codes (`0`, `1`, `2`, `130`). Monitoring commands (`archive -p <id>`, `dota auto-accept`, `failover server/send`) run continuously until `Ctrl+C` using the shared `WatchEngine` loop (no `--watch` flag). `BaseUI` and `WorkflowEngine` remain intact for interactive frontends (e.g., upcoming TUI).
+* **Non-Interactive CLI Experience**: Passing no args prints `--help` and exits `0`. Commands execute non-interactively based on subcommands (`match`, `player`/`profile`, `archive`, `credentials`, `config`, `daemon`/`agent`, `failover`, `dota`/`game`) and return proper exit codes (`0`, `1`, `2`, `130`). Monitoring commands (`archive -p <id>`, `dota auto-accept`, `failover server/send`, `daemon`) run continuously using the shared `WatchEngine` loop (no `--watch` flag). `BaseUI` and `WorkflowEngine` remain intact for interactive frontends (e.g., upcoming TUI).
 * **Non-Blocking / Graceful Degradation**: If an older match replay has expired on Valve's servers, match cards and scoreboards still render cleanly while download requests report Valve's retention window and exit non-zero.
 * **Safe Terminal Output**: Windows consoles default to legacy encodings (like `cp1252`). All terminal output is guarded via `sys.stdout.reconfigure(encoding="utf-8", errors="replace")` and ASCII/ANSI fallbacks to avoid `UnicodeEncodeError`.
 
@@ -110,6 +110,7 @@ dotacore/
 │       │   ├── archive_filters.py  # Two-stage session filter engine for archive -p <id>
 │       │   ├── archive_manager.py  # Archive integrity checks, JSON-driven repair, copy/decompress, and delete
 │       │   ├── credentials.py      # Secure credential storage (env > OS keyring > scrypt+Fernet encrypted vault)
+│       │   ├── daemon.py           # User-session background daemon manager, IPC files, rotating log, OS autostart
 │       │   ├── downloader.py       # Streaming chunk downloader, decompressor, and .dem header inspector
 │       │   ├── downloads_store.py  # Atomic JSON index (~/.dotacore/replays/downloads.json) for archived replays
 │       │   ├── failover.py         # Outage failover HMAC auth, state machine, Discord alerts, dispatcher & HTTP server
@@ -131,6 +132,7 @@ dotacore/
 │       │       ├── archives.py # ArchivesCLI handler for `archive list|check|repair|copy|delete`
 │       │       ├── config_cli.py   # ConfigCLI handler for `config get|set|unset|list`
 │       │       ├── credentials.py  # CredentialsCLI handler for `credentials set|status|delete`
+│       │       ├── daemon.py       # DaemonCLI handler & `_run` worker for `daemon start|stop|restart|status|logs|install|uninstall`
 │       │       ├── failover.py     # FailoverCLI handler for `failover setup|server|send|status|stand-down|reset`
 │       │       ├── styles.py   # ANSI color styles and text painter
 │       │       ├── ui.py       # TerminalUI implementing BaseUI
@@ -162,6 +164,7 @@ dotacore/
     ├── test_watch_cli.py       # CLI flag validation (match, player, archive, dota auto-accept, --restore-focus, --dry-run)
     ├── test_registry.py        # Plug-and-play UI registration and dispatch tests
     ├── test_credentials.py     # CredentialManager, KeyringBackend, EncryptedFileVault, and CredentialsCLI tests
+    ├── test_daemon.py          # DaemonManager, DaemonControlTask, autostart generation, and DaemonCLI tests
     ├── test_config.py          # AppConfigManager (~/.dotacore/config.yaml), ConfigCLI, and --provider tests
     ├── test_packaging.py       # Dynamic APP_VERSION metadata and ~/.dotacore cache/replay path tests
     ├── test_stratz_api.py      # DotaAPIProvider ABC, StratzClient GraphQL, replay fallback, and factory tests
