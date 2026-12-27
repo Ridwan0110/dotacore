@@ -15,7 +15,7 @@ An extensible Python toolkit and companion app for Dota 2 that features match sc
 - **Smart URL Detection**: Accepts pure Match IDs or pasted match/profile links from **Dotabuff**, **OpenDota**, **Stratz**, or **Steam Community**.
 - **Patch Compatibility Verification**: Checks the replay's engine build against your installed Dota 2 version and warns on version mismatches.
 - **Version Identification**: Displays the gameplay patch (**e.g. `Dota 7.41`, `Dota 6.88`**) and extracts Valve engine build metadata directly from `.dem` file headers.
-- **Auto Accept Match**: Run `dotacore dota auto-accept --watch` (alias: `accept`) to auto accept matches by inspecting `console.log` in the Dota 2 game folder. Requires `-condebug` launch option.
+- **Auto Accept Match**: Run `dotacore dota auto-accept` (alias: `accept`) to auto accept matches by inspecting `console.log` in the Dota 2 game folder. Requires `-condebug` launch option.
 
 ## Installation
 
@@ -81,15 +81,15 @@ dotacore player -p 86745124
 dotacore player -p 86745124 --limit 10 --offset 10
 ```
 
-### Watch Mode & Auto-Accept Match
+### Continuous Monitoring & Auto-Accept Match
 
-DotaCore stays single-run by default. Pass `--watch` on watch-capable commands (`dota auto-accept` and `archive`) to explicitly opt into the shared background monitoring loop:
+Monitoring commands (`dota auto-accept`, `archive -p <id>`, `failover server`, `failover send`) all share the backend `WatchEngine` loop and run continuously until `Ctrl+C`.
 
 1. In Steam, open **Library → Dota 2 → Properties → General → Launch Options** and add `-condebug` so Dota 2 writes `game/dota/console.log`.
-2. Start auto-accept in watch mode (alias: `accept`):
+2. Start auto-accept (alias: `accept`):
 
 ```bash
-dotacore dota auto-accept --watch
+dotacore dota auto-accept
 ```
 
 Optional `dota auto-accept` flags:
@@ -103,8 +103,8 @@ Optional `dota auto-accept` flags:
 Periodically monitor a player profile's recent matches (runs immediately at startup and every 6 hours by default), download available replays as compressed archives into `~/.dotacore/replays/<profile_id>/<match_id>/` (to save disk space, without copying into Dota 2), and index them in `~/.dotacore/replays/downloads.json`:
 
 ```bash
-dotacore archive -p 86745124 --watch
-dotacore archive -p 86745124 --watch --archive-interval 6 --limit 15 --no-parse
+dotacore archive -p 86745124
+dotacore archive -p 86745124 --archive-interval 6 --limit 15 --no-parse
 ```
 
 Running `dotacore archive` with no arguments shows the `archive` help menu.
@@ -158,7 +158,7 @@ docker compose run --rm dotacore config set api.provider stratz
 docker compose run --rm dotacore archive list
 ```
 
-For continuous background archiving, edit `docker-compose.yml` to replace `command: ["--help"]` with `command: ["archive", "-p", "YOUR_PROFILE_ID", "--watch"]` and uncomment `restart: unless-stopped`, then run:
+For continuous background archiving, edit `docker-compose.yml` to replace `command: ["--help"]` with `command: ["archive", "-p", "YOUR_PROFILE_ID"]` and uncomment `restart: unless-stopped`, then run:
 
 ```bash
 docker compose up -d

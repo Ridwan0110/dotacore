@@ -74,7 +74,7 @@ services:
     #   2. Uncomment the `command:` and `restart:` lines below and set your profile ID.
     # --------------------------------------------------------------------------
     command: ["--help"]
-    # command: ["archive", "-p", "YOUR_PROFILE_ID", "--watch"]
+    # command: ["archive", "-p", "YOUR_PROFILE_ID"]
     # restart: unless-stopped
 
 # Named Docker volumes (comment out if switching to bind mounts above)

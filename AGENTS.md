@@ -53,7 +53,7 @@ Welcome to the **DotaCore** codebase. This guide provides AI agents and human de
 * **Decoupled Architecture**: The `dotacore.backend` package is completely independent of `dotacore.frontend`/UI. The `dotacore.frontend` package depends on the backend.
 * **Plug-and-Play Frontends**: UIs implement the `dotacore.backend.interfaces.BaseUI` contract and can be registered in `dotacore.frontend.registry` (`cli`, future `tui`, `web`, `gui`, etc.).
 * **Installable Wheel Layout (`src/dotacore/`)**: Code is packaged via `pyproject.toml` (`hatchling`) with console script `dotacore = "dotacore.cli:main"` (`dotacore.exe` on Windows) and `python -m dotacore`. Persistent config, credentials, API constants cache (`cache/`), and default archived replays (`replays/`) all live under `~/.dotacore/` (or `DOTACORE_CONFIG_DIR`).
-* **Non-Interactive CLI Experience**: Passing no args prints `--help` and exits `0`. Commands execute non-interactively based on subcommands (`match`, `player`/`profile`, `archive`, `credentials`, `config`, `failover`, `dota`/`game`) and return proper exit codes (`0`, `1`, `2`, `130`). `--watch` is scoped explicitly to watch-capable subcommands (`archive`, `dota auto-accept`). `BaseUI` and `WorkflowEngine` remain intact for interactive frontends (e.g., upcoming TUI).
+* **Non-Interactive CLI Experience**: Passing no args prints `--help` and exits `0`. Commands execute non-interactively based on subcommands (`match`, `player`/`profile`, `archive`, `credentials`, `config`, `failover`, `dota`/`game`) and return proper exit codes (`0`, `1`, `2`, `130`). Monitoring commands (`archive -p <id>`, `dota auto-accept`, `failover server/send`) run continuously until `Ctrl+C` using the shared `WatchEngine` loop (no `--watch` flag). `BaseUI` and `WorkflowEngine` remain intact for interactive frontends (e.g., upcoming TUI).
 * **Non-Blocking / Graceful Degradation**: If an older match replay has expired on Valve's servers, match cards and scoreboards still render cleanly while download requests report Valve's retention window and exit non-zero.
 * **Safe Terminal Output**: Windows consoles default to legacy encodings (like `cp1252`). All terminal output is guarded via `sys.stdout.reconfigure(encoding="utf-8", errors="replace")` and ASCII/ANSI fallbacks to avoid `UnicodeEncodeError`.
 
@@ -107,7 +107,7 @@ dotacore/
 │       │   │   ├── factory.py  # PROVIDER_REGISTRY & create_api_provider()
 │       │   │   ├── opendota.py # OpenDotaClient REST provider (caches to ~/.dotacore/cache/constants_opendota.json)
 │       │   │   └── stratz.py   # StratzClient GraphQL provider (caches to ~/.dotacore/cache/constants_stratz.json)
-│       │   ├── archive_filters.py  # Two-stage session filter engine for archive -p --watch
+│       │   ├── archive_filters.py  # Two-stage session filter engine for archive -p <id>
 │       │   ├── archive_manager.py  # Archive integrity checks, JSON-driven repair, copy/decompress, and delete
 │       │   ├── credentials.py      # Secure credential storage (env > OS keyring > scrypt+Fernet encrypted vault)
 │       │   ├── downloader.py       # Streaming chunk downloader, decompressor, and .dem header inspector
@@ -118,7 +118,7 @@ dotacore/
 │       │   ├── log_watcher.py      # Real-time console.log tailer (persistent fd) and lifecycle event parser
 │       │   ├── service.py          # Headless DotaCoreService API
 │       │   ├── settings.py         # Persistent user config (~/.dotacore/config.yaml) via redu_config_manager
-│       │   ├── watch_engine.py     # Single-threaded cooperative WatchTask scheduler (--watch loop)
+│       │   ├── watch_engine.py     # Single-threaded cooperative WatchTask scheduler
 │       │   ├── watch_tasks.py      # Reusable WatchTask subclasses (MatchAutoAcceptTask, MatchArchiveTask, failover)
 │       │   ├── window_control.py   # Cross-platform Dota 2 focus + Enter + safe window-restore helpers
 │       │   └── workflow.py         # Headless WorkflowEngine orchestrating BaseUI and DotaCoreService
@@ -156,10 +156,10 @@ dotacore/
     ├── test_cli_examples.py    # Centralized CLI example validation and --examples behavior tests
     ├── test_archive_matches.py # DownloadsStore, MatchArchiveTask, run_archive_cycle, local reuse
     ├── test_archive_filters.py # ArchiveFilterConfig, two-stage evaluation, CLI filter validation
-    ├── test_archives_subcommand.py # archive (-p --watch, list|check|repair|copy|delete) & archive_manager tests
+    ├── test_archives_subcommand.py # archive (-p, list|check|repair|copy|delete) & archive_manager tests
     ├── test_log_watcher.py     # DotaLogParser, persistent-fd tailing, WatchEngine, MatchAutoAcceptTask
     ├── test_window_control.py  # Foreground safety gate, destroyed-window check, OS support probes
-    ├── test_watch_cli.py       # CLI flag validation (match, player, dota auto-accept, --watch, --restore-focus, --dry-run)
+    ├── test_watch_cli.py       # CLI flag validation (match, player, archive, dota auto-accept, --restore-focus, --dry-run)
     ├── test_registry.py        # Plug-and-play UI registration and dispatch tests
     ├── test_credentials.py     # CredentialManager, KeyringBackend, EncryptedFileVault, and CredentialsCLI tests
     ├── test_config.py          # AppConfigManager (~/.dotacore/config.yaml), ConfigCLI, and --provider tests
@@ -182,9 +182,9 @@ dotacore/
 - **`src/dotacore/backend/workflow.py`**:
   `WorkflowEngine` runs the interactive match workflow using an injected `BaseUI` implementation and `DotaCoreService`. Supports direct match lookup, CLI flag lookup (`--match`, `--profile`), and interactive profile pagination/selection.
 - **`src/dotacore/backend/watch_engine.py` & `src/dotacore/backend/watch_tasks.py`**:
-  `WatchEngine` provides the shared, single-threaded monotonic-deadline loop explicitly enabled by `--watch`. Individual features implement non-blocking `WatchTask` subclasses (`MatchAutoAcceptTask`, `MatchArchiveTask`, failover heartbeat tasks) so multiple background tasks can compose without blocking each other.
+  `WatchEngine` provides the shared, single-threaded monotonic-deadline loop used by continuous commands (`archive -p <id>`, `dota auto-accept`, `failover server/send`). Individual features implement non-blocking `WatchTask` subclasses (`MatchAutoAcceptTask`, `MatchArchiveTask`, failover heartbeat tasks) so multiple background tasks can compose without blocking each other.
 - **`src/dotacore/backend/downloads_store.py`, `src/dotacore/backend/archive_filters.py` & `src/dotacore/backend/archive_manager.py`**:
-  `DownloadsStore` manages the atomic JSON database at `<archive_dir>/downloads.json` (default `~/.dotacore/replays/downloads.json`) tracking archived replays stored under `<archive_dir>/<profile_id>/<match_id>/` with portable relative paths. `archive_filters` provides the two-stage filter engine (`evaluate_summary_filters` before parse/CDN checks, `evaluate_match_filters` before download) for session-scoped `archive -p <id> --watch` runs. `archive_manager` provides `check_archive_store()`, `repair_archive_store()` (consumes `check_archive_store().to_dict()`), `copy_archived_replays()`, and `delete_archived_replays()`. Manual `--download-replay` checks this store before hitting Valve CDN and copies/decompresses locally to save bandwidth.
+  `DownloadsStore` manages the atomic JSON database at `<archive_dir>/downloads.json` (default `~/.dotacore/replays/downloads.json`) tracking archived replays stored under `<archive_dir>/<profile_id>/<match_id>/` with portable relative paths. `archive_filters` provides the two-stage filter engine (`evaluate_summary_filters` before parse/CDN checks, `evaluate_match_filters` before download) for session-scoped `archive -p <id>` runs. `archive_manager` provides `check_archive_store()`, `repair_archive_store()` (consumes `check_archive_store().to_dict()`), `copy_archived_replays()`, and `delete_archived_replays()`. Manual `--download-replay` checks this store before hitting Valve CDN and copies/decompresses locally to save bandwidth.
 - **`src/dotacore/backend/log_watcher.py` & `src/dotacore/backend/window_control.py`**:
   `DotaLogWatcher` tails `<dota_install>/game/dota/console.log` (requiring `-condebug`) via a persistent file descriptor (`os.fstat(fd).st_size`) to avoid stale sizes on Windows. `window_control` handles native Win32 `ctypes` focus verification before sending `Enter`, safe previous-window restoration (verifying the window still exists), and Linux (`xdotool`) / macOS (`osascript`) adapters.
 - **`src/dotacore/frontend/registry.py`**:

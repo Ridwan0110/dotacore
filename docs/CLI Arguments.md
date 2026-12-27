@@ -94,7 +94,7 @@ List recent matches for a player profile (Account ID, Steam64 ID, or URL) with p
 
 ### `dotacore archive` (aliases: `archives`, `replay`, `replays`)
 
-Start background replay archiving with `-p <id> --watch`, or manage locally archived replays via list/check/repair/copy.
+Start continuous background replay archiving with `-p <id>`, or manage locally archived replays via list/check/repair/copy/delete.
 
 **options**
 
@@ -110,12 +110,11 @@ Start background replay archiving with `-p <id> --watch`, or manage locally arch
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
 | `--profile`, `-p` | `ID_OR_URL` | — | Player Profile ID, Steam64 ID, or URL to monitor and archive |
-| `--watch` | flag | `False` | Enable continuous watch loop mode to archive replays at startup and on interval (requires --profile) |
-| `--archive-interval` | `HOURS` | — | Hours between archive checks (default: 6; requires --watch) |
-| `--limit` | `N` | — | Number of recent matches to scan per cycle (default: 10; requires --watch) |
-| `--no-parse` | flag | `False` | Do not request/wait for an OpenDota parse job if replay info is missing (requires --watch) |
+| `--archive-interval` | `HOURS` | — | Hours between archive checks (default: 6; requires --profile) |
+| `--limit` | `N` | — | Number of recent matches to scan per cycle (default: 10; requires --profile) |
+| `--no-parse` | flag | `False` | Do not request/wait for an OpenDota parse job if replay info is missing (requires --profile) |
 
-**archiving filters (session only; require --watch)**
+**archiving filters (session only; require --profile)**
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
@@ -146,9 +145,9 @@ Start background replay archiving with `-p <id> --watch`, or manage locally arch
 
 | Command | Description |
 | --- | --- |
-| `dotacore archive -p 86745124 --watch` | Start background replay archiving for a profile |
-| `dotacore archive -p 86745124 --watch --result win --lobby-type ranked --min-kda 3` | Archive only ranked wins with KDA >= 3 |
-| `dotacore archive -p 86745124 --watch --archive-interval 6 --limit 15` | Scan the 15 most recent matches every 6 hours |
+| `dotacore archive -p 86745124` | Start background replay archiving for a profile |
+| `dotacore archive -p 86745124 --result win --lobby-type ranked --min-kda 3` | Archive only ranked wins with KDA >= 3 |
+| `dotacore archive -p 86745124 --archive-interval 6 --limit 15` | Scan the 15 most recent matches every 6 hours |
 | `dotacore archive list` | List all archived replays |
 | `dotacore archive ls --profile 86745124` | List archived replays for one profile |
 | `dotacore archive check --json` | Verify archived replays on disk as JSON |
@@ -573,7 +572,7 @@ Inspect local Dota 2 running state, install path, actual on-disk size, version/b
 
 #### `dotacore dota auto-accept` (alias: `accept`)
 
-Tail Dota 2's game/dota/console.log (requires -condebug) and automatically focus Dota 2 and press Enter when a match is found. Requires --watch.
+Tail Dota 2's game/dota/console.log (requires -condebug) and automatically focus Dota 2 and press Enter when a match is found. Runs continuously.
 
 **options**
 
@@ -581,8 +580,7 @@ Tail Dota 2's game/dota/console.log (requires -condebug) and automatically focus
 | --- | --- | --- | --- |
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--examples` | flag | — | Show usage examples alongside help output and exit (implies --help) |
-| `--watch` | flag | `False` | Enable continuous watch loop mode required to monitor console.log |
-| `--restore-focus` | flag | `False` | Restore focus to the previous window after match accept is confirmed (requires --watch) |
+| `--restore-focus` | flag | `False` | Restore focus to the previous window after match accept is confirmed |
 | `--dry-run` | flag | `False` | Log intended focus/Enter/restore actions without touching window focus or input |
 | `--dota-log-path` | `PATH` | — | Custom path to Dota 2 game/dota/console.log (useful for custom installs or offline testing) |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override |
@@ -591,10 +589,10 @@ Tail Dota 2's game/dota/console.log (requires -condebug) and automatically focus
 
 | Command | Description |
 | --- | --- |
-| `dotacore dota auto-accept --watch` | Monitor console.log and auto-accept found matches |
-| `dotacore dota auto-accept --watch --restore-focus` | Return focus to the previous window after match accept is confirmed |
-| `dotacore dota accept --watch --dry-run` | Preview auto-accept actions without changing focus or sending keys (alias: accept) |
-| `dotacore dota auto-accept --watch --dota-log-path "./console.log"` | Monitor a custom console.log path for offline testing |
+| `dotacore dota auto-accept` | Monitor console.log and auto-accept found matches |
+| `dotacore dota auto-accept --restore-focus` | Return focus to the previous window after match accept is confirmed |
+| `dotacore dota accept --dry-run` | Preview auto-accept actions without changing focus or sending keys (alias: accept) |
+| `dotacore dota auto-accept --dota-log-path "./console.log"` | Monitor a custom console.log path for offline testing |
 
 ## Examples
 
@@ -604,7 +602,7 @@ Tail Dota 2's game/dota/console.log (requires -condebug) and automatically focus
 | `dotacore match -m 9032315904 --expanded-scoreboard` | Show match overview card with 10-player scoreboard |
 | `dotacore match -m 9032315904 --download-replay` | Download and decompress replay into Dota 2's replays folder |
 | `dotacore player -p 86745124 --limit 10 --offset 0` | List recent matches for a player profile with pagination |
-| `dotacore dota auto-accept --watch` | Monitor console.log and auto-accept found matches |
+| `dotacore dota auto-accept` | Monitor console.log and auto-accept found matches |
 | `dotacore dota launch` | Launch Dota 2 via Steam URI |
 | `dotacore dota status` | Show local Dota 2 and Steam profile status |
 
