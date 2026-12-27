@@ -65,8 +65,8 @@ services:
     # Command mode
     #
     # For one-shot CLI usage (default):
-    #   docker compose run --rm dotacore -m 9032315904 --expanded-scoreboard
-    #   docker compose run --rm dotacore -m 9032315904 --download-replay
+    #   docker compose run --rm dotacore match -m 9032315904 --expanded-scoreboard
+    #   docker compose run --rm dotacore match -m 9032315904 --download-replay
     #   docker compose run --rm dotacore config set api.provider stratz
     #
     # For continuous background replay archiving (`docker compose up -d`):

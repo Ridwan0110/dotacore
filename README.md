@@ -48,20 +48,20 @@ dotacore
 
 ```bash
 # Show match overview card (--match-id aliases: --match, -m)
-python dotacore.py --match-id 9032315904
-python dotacore.py -m https://www.dotabuff.com/matches/9032315904
+dotacore match --match-id 9032315904
+dotacore match -m https://www.dotabuff.com/matches/9032315904
 
 # Show match overview card + 10-player scoreboard
-python dotacore.py -m 9032315904 --expanded-scoreboard
+dotacore match -m 9032315904 --expanded-scoreboard
 
 # Download, decompress, clean up archive, and save to Dota 2's replays folder
-python dotacore.py -m 9032315904 --download-replay
+dotacore match -m 9032315904 --download-replay
 
 # Combine flags in one command
-python dotacore.py -m 9032315904 --expanded-scoreboard --download-replay
+dotacore match -m 9032315904 --expanded-scoreboard --download-replay
 ```
 
-Replay download options (used with `--download-replay`):
+Replay download options (used with `dotacore match --download-replay`):
 - `-o / --output-dir <dir>`: save to a custom folder instead of Dota 2's `game/dota/replays/`.
 - `--dota-path <dir>`: top-level runtime override for the Dota 2 installation directory (no longer requires `--download-replay`).
 - `dota launch` subcommand: launch Dota 2 either via Steam URI (`--launch-mode steam_uri`, default) or directly (`--launch-mode direct`, with executable/OS/display safeguards), reusing the existing failover launchers. Accepts `--dota-path <dir>` (direct mode) and `--dota-launch-options "<opts>"`.
@@ -108,7 +108,7 @@ dotacore archive -p 86745124 --watch --archive-interval 6 --limit 15 --no-parse
 
 Running `dotacore archive` with no arguments shows the `archive` help menu.
 
-Later, when running `dotacore -m <match_id> --download-replay`, DotaCore checks `downloads.json` first and decompresses/copies from your local compressed archive into Dota 2 instead of re-downloading from Valve's CDN (keeping the archive intact; pass `--force` to bypass).
+Later, when running `dotacore match -m <match_id> --download-replay`, DotaCore checks `downloads.json` first and decompresses/copies from your local compressed archive into Dota 2 instead of re-downloading from Valve's CDN (keeping the archive intact; pass `--force` to bypass).
 
 Optional archive watch flags:
 - `--archive-interval <hours>`: hours between archive scans (default: `6`).
@@ -151,8 +151,8 @@ DotaCore ships as a minimal multi-stage non-root Alpine image (`ghcr.io/ridwan01
 
 ```bash
 # One-shot CLI commands
-docker compose run --rm dotacore -m 9032315904 --expanded-scoreboard
-docker compose run --rm dotacore -m 9032315904 --download-replay
+docker compose run --rm dotacore match -m 9032315904 --expanded-scoreboard
+docker compose run --rm dotacore match -m 9032315904 --download-replay
 docker compose run --rm dotacore config set api.provider stratz
 docker compose run --rm dotacore archive list
 ```
@@ -174,7 +174,7 @@ Using named Docker volumes (works out of the box as the non-root `dotacore` user
 docker run --rm \
   -v dotacore_config:/config \
   -v dotacore_replays:/config/replays \
-  ghcr.io/ridwan0110/dotacore:latest -m 9032315904 --download-replay
+  ghcr.io/ridwan0110/dotacore:latest match -m 9032315904 --download-replay
 ```
 
 Using host bind mounts (add `--user "$(id -u):$(id -g)"` on Linux if your UID differs from `1000`):
@@ -184,7 +184,7 @@ docker run --rm \
   --user "$(id -u):$(id -g)" \
   -v "$(pwd)/config:/config" \
   -v "$(pwd)/replays:/config/replays" \
-  ghcr.io/ridwan0110/dotacore:latest -m 9032315904 --download-replay
+  ghcr.io/ridwan0110/dotacore:latest match -m 9032315904 --download-replay
 ```
 
 Interactive credential setup or API key env vars (headless Linux containers do not include a desktop OS keyring daemon, so use env vars or the built-in `scrypt+Fernet` vault):

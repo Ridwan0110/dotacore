@@ -14,7 +14,6 @@ Pass `--examples` (with or without `--help`) to print usage examples for a comma
 | Group | Argument Count | Flags |
 | --- | --- | --- |
 | `options` | 6 | `-h`, `--examples`, `--version`, `--ui`, `--provider`, `--dota-path` |
-| `match lookup & replays` | 8 | `--match-id`, `--expanded-scoreboard`, `--download-replay`, `--output-dir`, `--keep-archive`, `--no-decompress`, `--no-parse`, `--force` |
 | `player profile history` | 3 | `--profile`, `--limit`, `--offset` |
 | `watch mode` | 5 | `--watch`, `--auto-accept-match`, `--restore-focus-on-match-accept`, `--dry-run-auto-accept`, `--dota-log-path` |
 
@@ -30,19 +29,6 @@ Pass `--examples` (with or without `--help`) to print usage examples for a comma
 | `--ui` | choice (`cli`) | `cli` | Frontend interface to launch (default: cli) |
 | `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml) |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override at runtime |
-
-### match lookup & replays
-
-| Flags | Value | Default | Description |
-| --- | --- | --- | --- |
-| `--match-id`, `--match`, `-m` | `ID_OR_URL` | — | Match ID or URL (OpenDota, Dotabuff, Stratz) to look up (aliases: --match, -m) |
-| `--expanded-scoreboard` | flag | `False` | Show the detailed 10-player scoreboard alongside the match card (requires --match-id) |
-| `--download-replay` | flag | `False` | Download, decompress, and save replay to Dota 2's replays folder (requires --match-id) |
-| `--output-dir`, `-o` | `DIR` | — | Save replay to a custom directory instead of Dota 2's replays folder (requires --download-replay) |
-| `--keep-archive` | flag | `False` | Keep the compressed archive file alongside the decompressed .dem (requires --download-replay) |
-| `--no-decompress` | flag | `False` | Save the raw compressed archive without decompressing to .dem (requires --download-replay) |
-| `--no-parse` | flag | `False` | Do not request/wait for an OpenDota parse job if replay info is missing (requires --download-replay) |
-| `--force`, `-f` | flag | `False` | Overwrite an existing replay file instead of skipping download (requires --download-replay) |
 
 ### player profile history
 
@@ -63,6 +49,42 @@ Pass `--examples` (with or without `--help`) to print usage examples for a comma
 | `--dota-log-path` | `PATH` | — | Custom path to Dota 2 game/dota/console.log (useful for custom installs or offline testing) |
 
 ## Subcommands
+
+### `dotacore match`
+
+Fetch match overview cards, 10-player scoreboards, and download/decompress Dota 2 replay files from Valve CDN servers (reusing local archives when available).
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--examples` | flag | — | Show usage examples alongside help output and exit (implies --help) |
+| `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml) |
+| `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override at runtime |
+
+**match lookup & replays**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `--match-id`, `--match`, `-m` | `ID_OR_URL` | — | Match ID or URL (OpenDota, Dotabuff, Stratz) to look up (aliases: --match, -m) |
+| `--expanded-scoreboard`, `-e` | flag | `False` | Show the detailed 10-player scoreboard alongside the match card (requires --match-id) |
+| `--download-replay` | flag | `False` | Download, decompress, and save replay to Dota 2's replays folder (requires --match-id) |
+| `--output-dir`, `-o` | `DIR` | — | Save replay to a custom directory instead of Dota 2's replays folder (requires --download-replay) |
+| `--keep-archive` | flag | `False` | Keep the compressed archive file alongside the decompressed .dem (requires --download-replay) |
+| `--no-decompress` | flag | `False` | Save the raw compressed archive without decompressing to .dem (requires --download-replay) |
+| `--no-parse` | flag | `False` | Do not request/wait for an OpenDota parse job if replay info is missing (requires --download-replay) |
+| `--force`, `-f` | flag | `False` | Overwrite an existing replay file instead of skipping download (requires --download-replay) |
+
+**Examples**
+
+| Command | Description |
+| --- | --- |
+| `dotacore match -m 9032315904` | Show match overview card |
+| `dotacore match -m 9032315904 --expanded-scoreboard` | Show match overview card with 10-player scoreboard |
+| `dotacore match -m 9032315904 --download-replay` | Download and decompress replay into Dota 2's replays folder |
+| `dotacore match -m https://www.dotabuff.com/matches/9032315904 --expanded-scoreboard --download-replay` | Look up a match URL, show scoreboard, and download replay |
+| `dotacore match -m 9032315904 --download-replay -o ./my_replays --keep-archive` | Save replay to a custom folder and keep the compressed archive |
 
 ### `dotacore archive` (aliases: `archives`, `replay`, `replays`)
 
@@ -547,11 +569,9 @@ Inspect local Dota 2 running state, install path, actual on-disk size, version/b
 
 | Command | Description |
 | --- | --- |
-| `dotacore -m 9032315904` | Show match overview card |
-| `dotacore -m 9032315904 --expanded-scoreboard` | Show match overview card with 10-player scoreboard |
-| `dotacore -m 9032315904 --download-replay` | Download and decompress replay into Dota 2's replays folder |
-| `dotacore -m https://www.dotabuff.com/matches/9032315904 --expanded-scoreboard --download-replay` | Look up a match URL, show scoreboard, and download replay |
-| `dotacore -m 9032315904 --download-replay -o ./my_replays --keep-archive` | Save replay to a custom folder and keep the compressed archive |
+| `dotacore match -m 9032315904` | Show match overview card |
+| `dotacore match -m 9032315904 --expanded-scoreboard` | Show match overview card with 10-player scoreboard |
+| `dotacore match -m 9032315904 --download-replay` | Download and decompress replay into Dota 2's replays folder |
 | `dotacore -p 86745124 --limit 10 --offset 0` | List recent matches for a player profile with pagination |
 | `dotacore --watch --auto-accept-match` | Monitor console.log and auto-accept found matches |
 | `dotacore dota launch` | Launch Dota 2 via Steam URI |
