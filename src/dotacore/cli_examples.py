@@ -39,7 +39,7 @@ EXAMPLES_BY_COMMAND: Dict[str, Tuple[CLIExample, ...]] = {
             "List recent matches for a player profile with pagination",
         ),
         CLIExample(
-            "--watch --auto-accept-match",
+            "dota auto-accept --watch",
             "Monitor console.log and auto-accept found matches",
         ),
         CLIExample("dota launch", "Launch Dota 2 via Steam URI"),
@@ -162,6 +162,21 @@ EXAMPLES_BY_COMMAND: Dict[str, Tuple[CLIExample, ...]] = {
         CLIExample(
             'dota status --dota-path "D:/SteamLibrary/steamapps/common/dota 2 beta"',
             "Inspect a Dota 2 installation at a custom path",
+        ),
+    ),
+    "dota auto-accept": (
+        CLIExample("dota auto-accept --watch", "Monitor console.log and auto-accept found matches"),
+        CLIExample(
+            "dota auto-accept --watch --restore-focus",
+            "Return focus to the previous window after match accept is confirmed",
+        ),
+        CLIExample(
+            "dota accept --watch --dry-run",
+            "Preview auto-accept actions without changing focus or sending keys (alias: accept)",
+        ),
+        CLIExample(
+            'dota auto-accept --watch --dota-log-path "./console.log"',
+            "Monitor a custom console.log path for offline testing",
         ),
     ),
 }

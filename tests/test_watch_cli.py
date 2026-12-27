@@ -21,26 +21,30 @@ def test_version_flag_prints_app_version(capsys):
 
 def test_auto_accept_without_watch_errors(capsys):
     with pytest.raises(SystemExit) as exc_info:
-        dotacore.main(["--auto-accept-match"])
+        dotacore.main(["dota", "auto-accept"])
     assert exc_info.value.code == 2
     stderr = capsys.readouterr().err
-    assert "--auto-accept-match requires --watch" in stderr
+    assert "--watch is required for 'dotacore dota auto-accept'" in stderr
 
-
-def test_restore_focus_without_auto_accept_errors(capsys):
     with pytest.raises(SystemExit) as exc_info:
-        dotacore.main(["--watch", "--restore-focus-on-match-accept"])
+        dotacore.main(["dota", "accept"])
     assert exc_info.value.code == 2
     stderr = capsys.readouterr().err
-    assert "--restore-focus-on-match-accept requires --auto-accept-match" in stderr
+    assert "--watch is required for 'dotacore dota auto-accept'" in stderr
 
 
-def test_dry_run_without_auto_accept_errors(capsys):
-    with pytest.raises(SystemExit) as exc_info:
-        dotacore.main(["--watch", "--dry-run-auto-accept"])
-    assert exc_info.value.code == 2
-    stderr = capsys.readouterr().err
-    assert "--dry-run-auto-accept requires --auto-accept-match" in stderr
+def test_old_top_level_watch_flags_rejected(capsys):
+    for argv, expected in (
+        (["--watch"], "unrecognized arguments"),
+        (["--auto-accept-match"], "unrecognized arguments"),
+        (["--restore-focus-on-match-accept"], "unrecognized arguments"),
+        (["--dry-run-auto-accept"], "unrecognized arguments"),
+        (["--dota-log-path", "console.log"], "invalid choice: 'console.log'"),
+    ):
+        with pytest.raises(SystemExit) as exc_info:
+            dotacore.main(argv)
+        assert exc_info.value.code == 2
+        assert expected in capsys.readouterr().err
 
 
 def test_unknown_flag_errors(capsys):
@@ -79,7 +83,6 @@ def test_unknown_flag_errors(capsys):
         (["player", "-p", "86745124", "--limit", "0"], "--limit must be at least 1"),
         (["player", "-p", "86745124", "--offset", "-1"], "--offset must be 0 or greater"),
         (["player", "--provider", "stratz"], "--profile is required for 'dotacore player'"),
-        (["--dota-log-path", "console.log"], "--dota-log-path requires --watch"),
         (["--archive-dir", "store"], "invalid choice: 'store'"),
         (["archive", "-p", "86745124"], "--profile requires --watch"),
         (["archive", "--watch"], "--watch requires --profile"),
@@ -153,7 +156,7 @@ def test_watch_with_no_tasks_warns_and_exits_nonzero():
     assert "no tasks enabled" in mock_ui.print_warning.call_args[0][0].lower()
 
 
-def test_main_dispatches_watch_mode(tmp_path: Path):
+def test_main_dispatches_dota_auto_accept_and_accept_alias(tmp_path: Path):
     fake_log = tmp_path / "console.log"
     fake_log.write_text("", encoding="utf-8")
 
@@ -161,12 +164,15 @@ def test_main_dispatches_watch_mode(tmp_path: Path):
         mock_runner_cls.return_value.run.return_value = 0
         code = dotacore.main(
             [
+                "dota",
+                "auto-accept",
                 "--watch",
-                "--auto-accept-match",
-                "--restore-focus-on-match-accept",
-                "--dry-run-auto-accept",
+                "--restore-focus",
+                "--dry-run",
                 "--dota-log-path",
                 str(fake_log),
+                "--dota-path",
+                str(tmp_path),
             ]
         )
         assert code == 0
@@ -176,6 +182,16 @@ def test_main_dispatches_watch_mode(tmp_path: Path):
         assert kwargs["restore_focus_on_match_accept"] is True
         assert kwargs["dry_run_auto_accept"] is True
         assert kwargs["dota_log_path"] == fake_log
+        assert kwargs["service"].dota_path == tmp_path.resolve()
+
+    with patch("dotacore.cli.MatchWatchRunner") as mock_runner_cls:
+        mock_runner_cls.return_value.run.return_value = 0
+        code = dotacore.main(["game", "accept", "--watch", "--dry-run"])
+        assert code == 0
+        kwargs = mock_runner_cls.call_args.kwargs
+        assert kwargs["auto_accept_match"] is True
+        assert kwargs["dry_run_auto_accept"] is True
+        assert kwargs["restore_focus_on_match_accept"] is False
 
 
 def test_main_dispatches_archive_watch_subcommand(tmp_path: Path):

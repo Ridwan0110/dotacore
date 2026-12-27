@@ -6,7 +6,7 @@ A non-interactive CLI utility to look up match overview cards, 10-player
 scoreboards, player match histories, and download/decompress Dota 2 match
 replays directly from Valve CDN servers into the Dota 2 replays folder.
 Supports plug-and-play frontends (CLI, future TUI/Web/GUI) and an explicit
---watch loop for background tasks such as --auto-accept-match.
+--watch loop for background tasks such as `archive` and `dota auto-accept`.
 """
 
 from __future__ import annotations
@@ -88,35 +88,6 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
         type=str,
         default=None,
         help="Explicit Dota 2 installation directory override at runtime",
-    )
-
-    watch_group = parser.add_argument_group("watch mode")
-    watch_group.add_argument(
-        "--watch",
-        action="store_true",
-        help="Enable continuous watch loop mode for background tasks (required by --auto-accept-match)",
-    )
-    watch_group.add_argument(
-        "--auto-accept-match",
-        action="store_true",
-        help="Monitor Dota 2 console.log and auto-accept found matches (requires --watch)",
-    )
-    watch_group.add_argument(
-        "--restore-focus-on-match-accept",
-        action="store_true",
-        help="Restore focus to the previous window after match accept is confirmed (requires --auto-accept-match)",
-    )
-    watch_group.add_argument(
-        "--dry-run-auto-accept",
-        action="store_true",
-        help="Log intended auto-accept focus/Enter/restore actions without touching window focus or input",
-    )
-    watch_group.add_argument(
-        "--dota-log-path",
-        metavar="PATH",
-        type=str,
-        default=None,
-        help="Custom path to Dota 2 game/dota/console.log (useful for custom installs or offline testing)",
     )
 
     subparsers = parser.add_subparsers(
@@ -1044,7 +1015,7 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
     dota_parser = subparsers.add_parser(
         "dota",
         aliases=["game"],
-        help="Dota 2 client utilities (launch, status)",
+        help="Dota 2 client utilities (launch, status, auto-accept)",
         description="Manage and inspect the local Dota 2 client.",
     )
     dota_subparsers = dota_parser.add_subparsers(
@@ -1117,6 +1088,48 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
         help="Print output as machine-readable JSON",
     )
 
+    dota_auto_accept_parser = dota_subparsers.add_parser(
+        "auto-accept",
+        aliases=["accept"],
+        parents=[examples_parent],
+        help="Monitor Dota 2 console.log and auto-accept found matches",
+        description=(
+            "Tail Dota 2's game/dota/console.log (requires -condebug) and automatically "
+            "focus Dota 2 and press Enter when a match is found. Requires --watch."
+        ),
+        epilog=format_epilog("dota auto-accept") if include_examples else None,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    dota_auto_accept_parser.add_argument(
+        "--watch",
+        action="store_true",
+        help="Enable continuous watch loop mode required to monitor console.log",
+    )
+    dota_auto_accept_parser.add_argument(
+        "--restore-focus",
+        action="store_true",
+        help="Restore focus to the previous window after match accept is confirmed (requires --watch)",
+    )
+    dota_auto_accept_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Log intended focus/Enter/restore actions without touching window focus or input",
+    )
+    dota_auto_accept_parser.add_argument(
+        "--dota-log-path",
+        metavar="PATH",
+        type=str,
+        default=None,
+        help="Custom path to Dota 2 game/dota/console.log (useful for custom installs or offline testing)",
+    )
+    dota_auto_accept_parser.add_argument(
+        "--dota-path",
+        metavar="DIR",
+        type=str,
+        default=None,
+        help="Explicit Dota 2 installation directory override",
+    )
+
     return parser
 
 
@@ -1163,22 +1176,22 @@ def _validate_player_args(parser: argparse.ArgumentParser, args: argparse.Namesp
         parser.error("--profile is required for 'dotacore player'.")
 
 
+def _validate_dota_auto_accept_args(
+    parser: argparse.ArgumentParser,
+    args: argparse.Namespace,
+) -> None:
+    """Validate flag combinations for `dotacore dota auto-accept`."""
+    if not args.watch:
+        parser.error(
+            "--watch is required for 'dotacore dota auto-accept'. "
+            "Run: dotacore dota auto-accept --watch"
+        )
+
+
 def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     """Validate flag combinations and fail fast with exit code 2 on misuse."""
     if getattr(args, "command", None) is not None:
         return
-
-    if args.auto_accept_match and not args.watch:
-        parser.error(
-            "--auto-accept-match requires --watch to run the monitoring loop. "
-            "Run: dotacore --watch --auto-accept-match"
-        )
-    if args.restore_focus_on_match_accept and not args.auto_accept_match:
-        parser.error("--restore-focus-on-match-accept requires --auto-accept-match.")
-    if args.dry_run_auto_accept and not args.auto_accept_match:
-        parser.error("--dry-run-auto-accept requires --auto-accept-match.")
-    if args.dota_log_path is not None and not args.watch:
-        parser.error("--dota-log-path requires --watch.")
 
 
 def _validate_top_level_not_mixed_with_subcommand(
@@ -1830,29 +1843,31 @@ def main(argv: Optional[List[str]] = None) -> int:
                 ui.print_info(f"Steam profile:  {name_label}{id_text} {state_text}")
             return 0
 
+        if dota_action in ("auto-accept", "accept"):
+            _validate_dota_auto_accept_args(parser, args)
+            selected_dota_path = Path(args.dota_path) if args.dota_path else None
+            ui = TerminalUI()
+            service = DotaCoreService(
+                provider_name=selected_provider,
+                dota_path=selected_dota_path,
+            )
+            runner = MatchWatchRunner(
+                ui=ui,
+                service=service,
+                auto_accept_match=True,
+                restore_focus_on_match_accept=args.restore_focus,
+                dry_run_auto_accept=args.dry_run,
+                dota_log_path=Path(args.dota_log_path) if args.dota_log_path else None,
+            )
+            return runner.run()
+
         parser.error(f"Unknown dota command: {dota_action}")
 
     _validate_args(parser, args)
 
-    has_action = args.watch or args.ui != "cli"
-    if not has_action:
+    if args.ui == "cli":
         parser.print_help()
         return 0
-
-    selected_dota_path = Path(args.dota_path) if args.dota_path else None
-
-    if args.watch:
-        ui = TerminalUI()
-        service = DotaCoreService(provider_name=selected_provider, dota_path=selected_dota_path)
-        runner = MatchWatchRunner(
-            ui=ui,
-            service=service,
-            auto_accept_match=args.auto_accept_match,
-            restore_focus_on_match_accept=args.restore_focus_on_match_accept,
-            dry_run_auto_accept=args.dry_run_auto_accept,
-            dota_log_path=Path(args.dota_log_path) if args.dota_log_path else None,
-        )
-        return runner.run()
 
     result = launch_ui(
         name=args.ui,

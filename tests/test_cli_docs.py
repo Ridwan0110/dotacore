@@ -18,7 +18,7 @@ def _all_arguments(spec: dict) -> list[dict]:
 def test_collect_cli_spec_captures_groups_and_aliases():
     spec = collect_cli_spec()
     assert spec["schema_version"] == 1
-    assert len(spec["groups"]) >= 2
+    assert len(spec["groups"]) >= 1
     assert len(spec["examples"]) >= 1
     assert len(spec["exit_codes"]) == 4
 
@@ -26,6 +26,7 @@ def test_collect_cli_spec_captures_groups_and_aliases():
     assert by_dest["ui"]["default"] == "cli"
     assert "match_id" not in by_dest
     assert "profile_id" not in by_dest
+    assert "watch" not in by_dest
 
     match_cmd = next(cmd for cmd in spec["subcommands"] if cmd["name"] == "match")
     match_args = {
@@ -47,6 +48,18 @@ def test_collect_cli_spec_captures_groups_and_aliases():
         for arg in group["arguments"]
     }
     assert player_args["profile_id"]["flags"] == ["--profile", "-p"]
+
+    dota_cmd = next(cmd for cmd in spec["subcommands"] if cmd["name"] == "dota")
+    auto_accept_cmd = next(sub for sub in dota_cmd["subcommands"] if sub["name"] == "auto-accept")
+    assert "accept" in auto_accept_cmd["aliases"]
+    auto_args = {
+        arg["dest"]: arg
+        for group in auto_accept_cmd["groups"]
+        for arg in group["arguments"]
+    }
+    assert "--watch" in auto_args["watch"]["flags"]
+    assert "--restore-focus" in auto_args["restore_focus"]["flags"]
+    assert "--dry-run" in auto_args["dry_run"]["flags"]
 
 
 def test_cli_docs_generation_ignores_dotacore_ui_env(monkeypatch):

@@ -51,6 +51,8 @@ def test_every_example_parses_and_validates(command_key: str, example):
         cli._validate_match_args(parser, args)
     elif getattr(args, "command", None) in ("player", "profile"):
         cli._validate_player_args(parser, args)
+    elif getattr(args, "command", None) in ("dota", "game") and getattr(args, "dota_command", None) in ("auto-accept", "accept"):
+        cli._validate_dota_auto_accept_args(parser, args)
     else:
         cli._validate_args(parser, args)
     assert example.description.strip(), f"Example missing description: {example.full_command}"
@@ -84,6 +86,8 @@ def test_default_help_omits_examples(capsys):
         (["dota", "launch", "--examples"], "dotacore dota launch --launch-mode direct"),
         (["game", "launch", "--examples"], "dotacore dota launch --steam-id 86745124"),
         (["dota", "status", "--examples"], "dotacore dota status --json"),
+        (["dota", "auto-accept", "--examples"], "dotacore dota auto-accept --watch --restore-focus"),
+        (["game", "accept", "--examples"], "dotacore dota accept --watch --dry-run"),
     ],
 )
 def test_examples_flag_prints_help_with_examples_and_exits_zero(argv, expected_snippet, capsys):
