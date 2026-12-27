@@ -29,7 +29,7 @@ scripts
 redu-dev
 replays
 *.md
-LICENSE
+!README.md
 pytest.ini
 requirements-dev.txt
 
@@ -45,3 +45,4 @@ config.yaml
 
 # Auto-generated API constants caches
 backend/.constants_cache*.json
+src/dotacore/backend/.constants_cache*.json

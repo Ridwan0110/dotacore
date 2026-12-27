@@ -45,8 +45,8 @@ services:
 
     # --------------------------------------------------------------------------
     # Persistent storage (default: named Docker volumes)
-    #   - /data/replays : archived/downloaded replays and downloads.json
-    #   - /config       : config.yaml and credentials.enc.json
+    #   - /config         : config.yaml, credentials.enc.json, and cache/
+    #   - /config/replays : archived/downloaded replays and downloads.json
     #
     # To switch from named volumes to host bind mounts:
     #   1. Comment out the two named volume lines immediately below.
@@ -55,11 +55,11 @@ services:
     #   4. If on Linux with a UID != 1000, also uncomment `user:` above.
     # --------------------------------------------------------------------------
     volumes:
-      - dotacore_replays:/data/replays
       - dotacore_config:/config
+      - dotacore_replays:/config/replays
       # Bind mount alternative:
-      # - ./replays:/data/replays
       # - ./config:/config
+      # - ./replays:/config/replays
 
     # --------------------------------------------------------------------------
     # Command mode
