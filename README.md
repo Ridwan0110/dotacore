@@ -15,7 +15,7 @@ An extensible Python toolkit and companion app for Dota 2 that features match sc
 - **Smart URL Detection**: Accepts pure Match IDs or pasted match/profile links from **Dotabuff**, **OpenDota**, **Stratz**, or **Steam Community**.
 - **Patch Compatibility Verification**: Checks the replay's engine build against your installed Dota 2 version and warns on version mismatches.
 - **Version Identification**: Displays the gameplay patch (**e.g. `Dota 7.41`, `Dota 6.88`**) and extracts Valve engine build metadata directly from `.dem` file headers.
-- **Auto Accept Match**: Pass `--watch --auto-accept-match` to auto accept match for you by inspecting `console.log` in dota game folder. Requires `-condebug` launch option.
+- **Auto Accept Match**: Run `dotacore dota auto-accept --watch` (alias: `accept`) to auto accept matches by inspecting `console.log` in the Dota 2 game folder. Requires `-condebug` launch option.
 
 ## Installation
 
@@ -83,19 +83,20 @@ dotacore player -p 86745124 --limit 10 --offset 10
 
 ### Watch Mode & Auto-Accept Match
 
-DotaCore stays single-run by default. Pass `--watch` to explicitly opt into the shared background monitoring loop (currently powering `--auto-accept-match`):
+DotaCore stays single-run by default. Pass `--watch` on watch-capable commands (`dota auto-accept` and `archive`) to explicitly opt into the shared background monitoring loop:
 
 1. In Steam, open **Library → Dota 2 → Properties → General → Launch Options** and add `-condebug` so Dota 2 writes `game/dota/console.log`.
-2. Start DotaCore in watch mode:
+2. Start auto-accept in watch mode (alias: `accept`):
 
 ```bash
-python dotacore.py --watch --auto-accept-match
+dotacore dota auto-accept --watch
 ```
 
-Optional watch/auto-accept flags:
-- `--restore-focus-on-match-accept`: return focus to the previous window after match accept is confirmed (skips with a warning if that window was closed).
-- `--dry-run-auto-accept`: log intended focus/`Enter`/restore actions without changing focus or sending keys.
+Optional `dota auto-accept` flags:
+- `--restore-focus`: return focus to the previous window after match accept is confirmed (skips with a warning if that window was closed).
+- `--dry-run`: log intended focus/`Enter`/restore actions without changing focus or sending keys.
 - `--dota-log-path <path>`: override the `console.log` path (useful for custom installs or offline log-file testing).
+- `--dota-path <dir>`: override the Dota 2 installation directory.
 
 #### Archiving Profile Matches (`archive`)
 

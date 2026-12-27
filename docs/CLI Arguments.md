@@ -14,7 +14,6 @@ Pass `--examples` (with or without `--help`) to print usage examples for a comma
 | Group | Argument Count | Flags |
 | --- | --- | --- |
 | `options` | 6 | `-h`, `--examples`, `--version`, `--ui`, `--provider`, `--dota-path` |
-| `watch mode` | 5 | `--watch`, `--auto-accept-match`, `--restore-focus-on-match-accept`, `--dry-run-auto-accept`, `--dota-log-path` |
 
 ## Argument Reference
 
@@ -28,16 +27,6 @@ Pass `--examples` (with or without `--help`) to print usage examples for a comma
 | `--ui` | choice (`cli`) | `cli` | Frontend interface to launch (default: cli) |
 | `--provider` | choice (`opendota`, `stratz`) | — | One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml) |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override at runtime |
-
-### watch mode
-
-| Flags | Value | Default | Description |
-| --- | --- | --- | --- |
-| `--watch` | flag | `False` | Enable continuous watch loop mode for background tasks (required by --auto-accept-match) |
-| `--auto-accept-match` | flag | `False` | Monitor Dota 2 console.log and auto-accept found matches (requires --watch) |
-| `--restore-focus-on-match-accept` | flag | `False` | Restore focus to the previous window after match accept is confirmed (requires --auto-accept-match) |
-| `--dry-run-auto-accept` | flag | `False` | Log intended auto-accept focus/Enter/restore actions without touching window focus or input |
-| `--dota-log-path` | `PATH` | — | Custom path to Dota 2 game/dota/console.log (useful for custom installs or offline testing) |
 
 ## Subcommands
 
@@ -584,6 +573,31 @@ Inspect local Dota 2 running state, install path, actual on-disk size, version/b
 | `dotacore dota status --json` | Print Dota 2 status as JSON |
 | `dotacore dota status --dota-path "D:/SteamLibrary/steamapps/common/dota 2 beta"` | Inspect a Dota 2 installation at a custom path |
 
+#### `dotacore dota auto-accept` (alias: `accept`)
+
+Tail Dota 2's game/dota/console.log (requires -condebug) and automatically focus Dota 2 and press Enter when a match is found. Requires --watch.
+
+**options**
+
+| Flags | Value | Default | Description |
+| --- | --- | --- | --- |
+| `-h`, `--help` | flag | — | show this help message and exit |
+| `--examples` | flag | — | Show usage examples alongside help output and exit (implies --help) |
+| `--watch` | flag | `False` | Enable continuous watch loop mode required to monitor console.log |
+| `--restore-focus` | flag | `False` | Restore focus to the previous window after match accept is confirmed (requires --watch) |
+| `--dry-run` | flag | `False` | Log intended focus/Enter/restore actions without touching window focus or input |
+| `--dota-log-path` | `PATH` | — | Custom path to Dota 2 game/dota/console.log (useful for custom installs or offline testing) |
+| `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override |
+
+**Examples**
+
+| Command | Description |
+| --- | --- |
+| `dotacore dota auto-accept --watch` | Monitor console.log and auto-accept found matches |
+| `dotacore dota auto-accept --watch --restore-focus` | Return focus to the previous window after match accept is confirmed |
+| `dotacore dota accept --watch --dry-run` | Preview auto-accept actions without changing focus or sending keys (alias: accept) |
+| `dotacore dota auto-accept --watch --dota-log-path "./console.log"` | Monitor a custom console.log path for offline testing |
+
 ## Examples
 
 | Command | Description |
@@ -592,7 +606,7 @@ Inspect local Dota 2 running state, install path, actual on-disk size, version/b
 | `dotacore match -m 9032315904 --expanded-scoreboard` | Show match overview card with 10-player scoreboard |
 | `dotacore match -m 9032315904 --download-replay` | Download and decompress replay into Dota 2's replays folder |
 | `dotacore player -p 86745124 --limit 10 --offset 0` | List recent matches for a player profile with pagination |
-| `dotacore --watch --auto-accept-match` | Monitor console.log and auto-accept found matches |
+| `dotacore dota auto-accept --watch` | Monitor console.log and auto-accept found matches |
 | `dotacore dota launch` | Launch Dota 2 via Steam URI |
 | `dotacore dota status` | Show local Dota 2 and Steam profile status |
 
