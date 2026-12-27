@@ -90,31 +90,6 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
         help="Explicit Dota 2 installation directory override at runtime",
     )
 
-    profile_group = parser.add_argument_group("player profile history")
-    profile_group.add_argument(
-        "--profile",
-        "-p",
-        dest="profile_id",
-        metavar="ID_OR_URL",
-        type=str,
-        default=None,
-        help="Player Profile ID, Steam64 ID, or URL to list recent matches (alias: -p)",
-    )
-    profile_group.add_argument(
-        "--limit",
-        metavar="N",
-        type=int,
-        default=None,
-        help="Number of recent matches to show for --profile (default: 10)",
-    )
-    profile_group.add_argument(
-        "--offset",
-        metavar="N",
-        type=int,
-        default=None,
-        help="Number of recent matches to skip for --profile pagination (default: 0)",
-    )
-
     watch_group = parser.add_argument_group("watch mode")
     watch_group.add_argument(
         "--watch",
@@ -224,6 +199,49 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
         "-f",
         action="store_true",
         help="Overwrite an existing replay file instead of skipping download (requires --download-replay)",
+    )
+
+    player_parser = subparsers.add_parser(
+        "player",
+        aliases=["profile"],
+        parents=[examples_parent],
+        help="Look up player profile recent match history",
+        description=(
+            "List recent matches for a player profile (Account ID, Steam64 ID, or URL) "
+            "with pagination support."
+        ),
+        epilog=format_epilog("player") if include_examples else None,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    player_parser.add_argument(
+        "--provider",
+        choices=SUPPORTED_API_PROVIDERS,
+        default=None,
+        help="One-shot API provider override (overrides DOTACORE_API_PROVIDER and config.yaml)",
+    )
+    player_history_group = player_parser.add_argument_group("player profile history")
+    player_history_group.add_argument(
+        "--profile",
+        "-p",
+        dest="profile_id",
+        metavar="ID_OR_URL",
+        type=str,
+        default=None,
+        help="Player Profile ID, Steam64 ID, or URL to list recent matches (alias: -p)",
+    )
+    player_history_group.add_argument(
+        "--limit",
+        metavar="N",
+        type=int,
+        default=None,
+        help="Number of recent matches to show for --profile (default: 10)",
+    )
+    player_history_group.add_argument(
+        "--offset",
+        metavar="N",
+        type=int,
+        default=None,
+        help="Number of recent matches to skip for --profile pagination (default: 0)",
     )
 
     archive_dir_parent = argparse.ArgumentParser(add_help=False)
@@ -1127,17 +1145,8 @@ def _validate_match_args(parser: argparse.ArgumentParser, args: argparse.Namespa
         parser.error("--match-id is required for 'dotacore match'.")
 
 
-def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    """Validate flag combinations and fail fast with exit code 2 on misuse."""
-    if getattr(args, "command", None) is not None:
-        return
-
-    if args.profile_id is not None and args.watch:
-        parser.error(
-            "--profile cannot be used with top-level --watch. "
-            "Use: dotacore archive -p <profile_id> --watch"
-        )
-
+def _validate_player_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Validate flag combinations for `dotacore player` and fail fast with exit code 2."""
     if args.limit is not None:
         if args.profile_id is None:
             parser.error("--limit requires --profile.")
@@ -1147,10 +1156,17 @@ def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     if args.offset is not None:
         if args.profile_id is None:
             parser.error("--offset requires --profile.")
-        if args.watch:
-            parser.error("--offset cannot be used with --watch.")
         if args.offset < 0:
             parser.error("--offset must be 0 or greater.")
+
+    if args.profile_id is None:
+        parser.error("--profile is required for 'dotacore player'.")
+
+
+def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Validate flag combinations and fail fast with exit code 2 on misuse."""
+    if getattr(args, "command", None) is not None:
+        return
 
     if args.auto_accept_match and not args.watch:
         parser.error(
@@ -1488,6 +1504,33 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
         return result if isinstance(result, int) and not isinstance(result, bool) else 0
 
+    if getattr(args, "command", None) in ("player", "profile"):
+        has_any_player_arg = any(
+            (
+                args.profile_id is not None,
+                args.limit is not None,
+                args.offset is not None,
+                selected_provider is not None,
+            )
+        )
+        if not has_any_player_arg:
+            player_parser = _get_subparser(parser, "player")
+            if player_parser is not None:
+                player_parser.print_help()
+            else:
+                parser.print_help()
+            return 0
+
+        _validate_player_args(parser, args)
+        result = launch_ui(
+            name="cli",
+            profile_id=args.profile_id,
+            limit=args.limit if args.limit is not None else 10,
+            offset=args.offset if args.offset is not None else 0,
+            provider_name=selected_provider,
+        )
+        return result if isinstance(result, int) and not isinstance(result, bool) else 0
+
     if getattr(args, "command", None) in ("archive", "archives", "replay", "replays"):
         archive_action = getattr(args, "archive_command", None)
         archive_dir_val = getattr(args, "archive_dir", None)
@@ -1791,11 +1834,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     _validate_args(parser, args)
 
-    has_action = (
-        args.profile_id is not None
-        or args.watch
-        or args.ui != "cli"
-    )
+    has_action = args.watch or args.ui != "cli"
     if not has_action:
         parser.print_help()
         return 0
@@ -1815,20 +1854,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
         return runner.run()
 
-    if args.ui != "cli":
-        result = launch_ui(
-            name=args.ui,
-            profile_id=args.profile_id,
-            provider_name=selected_provider,
-        )
-        return result if isinstance(result, int) and not isinstance(result, bool) else 0
-
     result = launch_ui(
-        name="cli",
-        profile_id=args.profile_id,
-        limit=args.limit if args.limit is not None else 10,
-        offset=args.offset if args.offset is not None else 0,
-        dota_path=selected_dota_path,
+        name=args.ui,
         provider_name=selected_provider,
     )
     return result if isinstance(result, int) and not isinstance(result, bool) else 0

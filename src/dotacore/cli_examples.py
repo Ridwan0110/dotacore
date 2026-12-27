@@ -35,7 +35,7 @@ EXAMPLES_BY_COMMAND: Dict[str, Tuple[CLIExample, ...]] = {
             "Download and decompress replay into Dota 2's replays folder",
         ),
         CLIExample(
-            "-p 86745124 --limit 10 --offset 0",
+            "player -p 86745124 --limit 10 --offset 0",
             "List recent matches for a player profile with pagination",
         ),
         CLIExample(
@@ -44,6 +44,17 @@ EXAMPLES_BY_COMMAND: Dict[str, Tuple[CLIExample, ...]] = {
         ),
         CLIExample("dota launch", "Launch Dota 2 via Steam URI"),
         CLIExample("dota status", "Show local Dota 2 and Steam profile status"),
+    ),
+    "player": (
+        CLIExample("player -p 86745124", "List 10 most recent matches for a player profile"),
+        CLIExample(
+            "player -p 86745124 --limit 10 --offset 10",
+            "Paginate through older matches for a player profile",
+        ),
+        CLIExample(
+            "profile -p https://www.opendota.com/players/86745124",
+            "Look up player match history via URL using the profile alias",
+        ),
     ),
     "match": (
         CLIExample("match -m 9032315904", "Show match overview card"),

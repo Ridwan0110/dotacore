@@ -49,13 +49,15 @@ def test_every_example_parses_and_validates(command_key: str, example):
     cli._validate_top_level_not_mixed_with_subcommand(parser, args, tokens)
     if getattr(args, "command", None) == "match":
         cli._validate_match_args(parser, args)
+    elif getattr(args, "command", None) in ("player", "profile"):
+        cli._validate_player_args(parser, args)
     else:
         cli._validate_args(parser, args)
     assert example.description.strip(), f"Example missing description: {example.full_command}"
 
 
 def test_default_help_omits_examples(capsys):
-    for argv in (["--help"], ["match", "--help"], ["archive", "--help"], ["dota", "launch", "--help"]):
+    for argv in (["--help"], ["match", "--help"], ["player", "--help"], ["archive", "--help"], ["dota", "launch", "--help"]):
         with pytest.raises(SystemExit) as exc:
             cli.main(argv)
         assert exc.value.code == 0
@@ -72,6 +74,8 @@ def test_default_help_omits_examples(capsys):
         (["--examples", "--help"], "dotacore match -m 9032315904"),
         (["match", "--examples"], "dotacore match -m 9032315904 --expanded-scoreboard"),
         (["match", "--help", "--examples"], "dotacore match -m 9032315904 --download-replay"),
+        (["player", "--examples"], "dotacore player -p 86745124"),
+        (["profile", "--examples"], "dotacore profile -p https://www.opendota.com/players/86745124"),
         (["archive", "--examples"], "dotacore archive -p 86745124 --watch"),
         (["archive", "--help", "--examples"], "dotacore archive list"),
         (["credentials", "--examples"], "dotacore credentials set stratz_api_key"),

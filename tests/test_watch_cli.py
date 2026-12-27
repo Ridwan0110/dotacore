@@ -70,12 +70,16 @@ def test_unknown_flag_errors(capsys):
         ),
         (["match", "--dota-path", "dota_dir"], "--match-id is required for 'dotacore match'"),
         (["match", "--provider", "stratz"], "--match-id is required for 'dotacore match'"),
-        (["--limit", "5"], "--limit requires --profile"),
-        (["--offset", "10"], "--offset requires --profile"),
-        (["-p", "86745124", "--limit", "0"], "--limit must be at least 1"),
-        (["-p", "86745124", "--offset", "-1"], "--offset must be 0 or greater"),
+        (["-p", "86745124"], "invalid choice: '86745124'"),
+        (["--profile", "86745124"], "invalid choice: '86745124'"),
+        (["--limit", "5"], "invalid choice: '5'"),
+        (["--offset", "10"], "invalid choice: '10'"),
+        (["player", "--limit", "5"], "--limit requires --profile"),
+        (["player", "--offset", "10"], "--offset requires --profile"),
+        (["player", "-p", "86745124", "--limit", "0"], "--limit must be at least 1"),
+        (["player", "-p", "86745124", "--offset", "-1"], "--offset must be 0 or greater"),
+        (["player", "--provider", "stratz"], "--profile is required for 'dotacore player'"),
         (["--dota-log-path", "console.log"], "--dota-log-path requires --watch"),
-        (["--watch", "-p", "86745124"], "--profile cannot be used with top-level --watch"),
         (["--archive-dir", "store"], "invalid choice: 'store'"),
         (["archive", "-p", "86745124"], "--profile requires --watch"),
         (["archive", "--watch"], "--watch requires --profile"),
@@ -114,6 +118,28 @@ def test_match_subcommand_dispatches(tmp_path: Path):
     assert kwargs["download_replay"] is False
     assert kwargs["provider_name"] == "stratz"
     assert kwargs["dota_path"] == tmp_path
+
+
+def test_player_subcommand_and_profile_alias_dispatch(capsys):
+    assert dotacore.main(["player"]) == 0
+    help_out = capsys.readouterr().out
+    assert "--profile" in help_out
+    assert "--limit" in help_out
+    assert "--offset" in help_out
+
+    with patch("dotacore.cli.launch_ui", return_value=0) as mock_launch:
+        code = dotacore.main(["player", "-p", "86745124", "--limit", "5", "--offset", "10", "--provider", "stratz"])
+    assert code == 0
+    kwargs = mock_launch.call_args.kwargs
+    assert kwargs["profile_id"] == "86745124"
+    assert kwargs["limit"] == 5
+    assert kwargs["offset"] == 10
+    assert kwargs["provider_name"] == "stratz"
+
+    with patch("dotacore.cli.launch_ui", return_value=0) as mock_launch:
+        code = dotacore.main(["profile", "-p", "86745124"])
+    assert code == 0
+    assert mock_launch.call_args.kwargs["profile_id"] == "86745124"
 
 
 def test_watch_with_no_tasks_warns_and_exits_nonzero():

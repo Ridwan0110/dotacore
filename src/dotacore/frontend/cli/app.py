@@ -206,7 +206,7 @@ class CLIApp:
         if len(matches) == self.limit:
             next_offset = self.offset + len(matches)
             self.ui.print_info(
-                f"Next page: dotacore -p {account_id} --limit {self.limit} --offset {next_offset}"
+                f"Next page: dotacore player -p {account_id} --limit {self.limit} --offset {next_offset}"
             )
         self.ui.print_info(
             "Inspect a match: dotacore match -m <match_id> [--expanded-scoreboard] [--download-replay]"

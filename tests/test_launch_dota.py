@@ -127,10 +127,11 @@ def test_dota_path_is_standalone_runtime_override(tmp_path: Path):
     # --dota-path alone prints help and exits 0 (no --download-replay required!)
     assert dotacore.main(["--dota-path", str(tmp_path)]) == 0
 
-    # --dota-path accepted with -p (does not require --download-replay)
-    with patch("dotacore.cli.launch_ui", return_value=0) as mock_launch:
-        assert dotacore.main(["--dota-path", str(tmp_path), "-p", "86745124"]) == 0
-    assert mock_launch.call_args.kwargs["dota_path"] == tmp_path
+    # --dota-path accepted with --watch --auto-accept-match
+    with patch("dotacore.cli.MatchWatchRunner") as mock_runner_cls:
+        mock_runner_cls.return_value.run.return_value = 0
+        assert dotacore.main(["--dota-path", str(tmp_path), "--watch", "--auto-accept-match"]) == 0
+    assert mock_runner_cls.call_args.kwargs["service"].dota_path == tmp_path.resolve()
 
 
 def test_cli_dota_help_and_launch_standalone(tmp_path: Path, capsys):
