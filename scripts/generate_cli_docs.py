@@ -162,6 +162,8 @@ def _serialize_subcommands(
 
         for pid, names in names_by_parser.items():
             primary = names[0]
+            if primary not in help_by_name or help_by_name.get(primary) is argparse.SUPPRESS:
+                continue
             aliases = names[1:]
             subparser = parser_by_id[pid]
             cmd_key = f"{parent_key} {primary}".strip()

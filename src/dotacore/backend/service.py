@@ -29,8 +29,10 @@ from .capabilities import (
     resolve_capabilities,
 )
 from .credentials import CredentialManager, CredentialStatus
+from .daemon import DaemonManager, DaemonOperationResult, DaemonStatus
 from .config import (
     ARCHIVE_MATCH_LIMIT_DEFAULT,
+    DAEMON_STOP_TIMEOUT_SECONDS,
     FAILOVER_DEFAULT_HOST,
     FAILOVER_DEFAULT_LAUNCH_MODE,
     FAILOVER_DEFAULT_PORT,
@@ -883,6 +885,116 @@ class DotaCoreService:
     def list_config_entries(self) -> list[ConfigEntry]:
         """Return resolved snapshots for all known configuration keys."""
         return self.config.list_entries()
+
+    @capability(
+        "daemon.manage",
+        name="Background User-Session Daemon",
+        domain="daemon",
+        description="Start, stop, restart, inspect, tail logs, and configure login autostart for DotaCore's windowless user-session background daemon (plus isolated ephemeral -d daemons with per-task locks).",
+        runtime_note="Runs in the logged-in user session (Task Scheduler InteractiveToken on Windows, systemd --user on Linux, launchd LaunchAgent on macOS) so desktop features like auto-accept keep working.",
+    )
+    def get_daemon_status(
+        self,
+        *,
+        base_dir: Optional[Path] = None,
+        check_autostart: bool = True,
+        current_config_snapshot: Optional[dict[str, Any]] = None,
+    ) -> DaemonStatus:
+        """Return the current status snapshot of the primary daemon and running ephemeral daemons."""
+        return DaemonManager(base_dir=base_dir).status(
+            check_autostart=check_autostart,
+            current_config_snapshot=current_config_snapshot,
+        )
+
+    @capability("daemon.manage")
+    def start_daemon(
+        self,
+        *,
+        tasks: list[str] | tuple[str, ...],
+        base_dir: Optional[Path] = None,
+        config_path: Optional[Path] = None,
+        vault_path: Optional[Path] = None,
+        dota_path: Optional[Path] = None,
+        dota_log_path: Optional[Path] = None,
+        restore_focus: Optional[bool] = None,
+        from_config: bool = False,
+    ) -> DaemonOperationResult:
+        """Spawn the detached windowless background daemon worker."""
+        return DaemonManager(base_dir=base_dir).start(
+            tasks=tasks,
+            config_path=config_path,
+            vault_path=vault_path,
+            dota_path=dota_path if dota_path is not None else self.dota_path,
+            dota_log_path=dota_log_path,
+            restore_focus=restore_focus,
+            from_config=from_config,
+        )
+
+    @capability("daemon.manage")
+    def start_ephemeral_daemon(
+        self,
+        *,
+        task_key: str,
+        forwarded_argv: list[str] | tuple[str, ...],
+        base_dir: Optional[Path] = None,
+    ) -> DaemonOperationResult:
+        """Spawn an isolated ephemeral daemon worker guarded by a per-task lock."""
+        return DaemonManager(base_dir=base_dir).start_ephemeral(
+            task_key=task_key,
+            forwarded_argv=forwarded_argv,
+        )
+
+    @capability("daemon.manage")
+    def stop_daemon(
+        self,
+        *,
+        task: Optional[str] = None,
+        stop_all: bool = False,
+        base_dir: Optional[Path] = None,
+        timeout_seconds: float = DAEMON_STOP_TIMEOUT_SECONDS,
+        reason: str = "daemon_stop",
+    ) -> DaemonOperationResult:
+        """Request graceful shutdown of the primary daemon, an ephemeral task, or all."""
+        return DaemonManager(base_dir=base_dir).stop(
+            task=task,
+            stop_all=stop_all,
+            timeout_seconds=timeout_seconds,
+            reason=reason,
+        )
+
+    @capability("daemon.manage")
+    def read_daemon_logs(
+        self,
+        *,
+        base_dir: Optional[Path] = None,
+        lines: int = 50,
+        task: Optional[str] = None,
+    ) -> list[str]:
+        """Read the trailing lines of the primary or ephemeral daemon log file."""
+        return DaemonManager(base_dir=base_dir).read_logs(lines=lines, task=task)
+
+    @capability("daemon.manage")
+    def install_daemon_autostart(
+        self,
+        *,
+        base_dir: Optional[Path] = None,
+        config_path: Optional[Path] = None,
+        vault_path: Optional[Path] = None,
+    ) -> DaemonOperationResult:
+        """Register OS login autostart that always reads daemon tasks from config.yaml."""
+        return DaemonManager(base_dir=base_dir).install_autostart(
+            config_path=config_path,
+            vault_path=vault_path,
+        )
+
+    @capability("daemon.manage")
+    def uninstall_daemon_autostart(
+        self,
+        *,
+        base_dir: Optional[Path] = None,
+    ) -> DaemonOperationResult:
+        """Remove OS login autostart for the background daemon."""
+        return DaemonManager(base_dir=base_dir).uninstall_autostart()
 
     def get_capabilities(self, check_runtime: bool = False) -> list[CapabilityInfo]:
         """Return resolved backend capabilities, optionally running local runtime probes."""

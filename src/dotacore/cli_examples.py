@@ -44,6 +44,26 @@ EXAMPLES_BY_COMMAND: Dict[str, Tuple[CLIExample, ...]] = {
         ),
         CLIExample("dota launch", "Launch Dota 2 via Steam URI"),
         CLIExample("dota status", "Show local Dota 2 and Steam profile status"),
+        CLIExample("daemon start --tasks auto-accept", "Start the windowless background daemon"),
+    ),
+    "daemon": (
+        CLIExample(
+            "daemon start --tasks auto-accept,failover-send",
+            "Start background daemon running auto-accept and failover heartbeats",
+        ),
+        CLIExample("daemon status", "Show daemon PID, uptime, tasks, and autostart state"),
+        CLIExample("daemon status --json", "Print daemon status as machine-readable JSON"),
+        CLIExample("daemon logs --lines 100", "Show the last 100 lines of daemon.log"),
+        CLIExample("daemon logs --follow", "Stream new daemon log lines until Ctrl+C"),
+        CLIExample("daemon stop", "Gracefully stop the background daemon"),
+        CLIExample("daemon stop --task archive", "Stop an ephemeral archive daemon"),
+        CLIExample("daemon stop --all", "Stop primary and all ephemeral daemons"),
+        CLIExample("daemon restart", "Restart the background daemon"),
+        CLIExample(
+            "daemon install",
+            "Register daemon to start automatically at login (reads config.yaml)",
+        ),
+        CLIExample("daemon uninstall", "Remove login autostart registration"),
     ),
     "player": (
         CLIExample("player -p 86745124", "List 10 most recent matches for a player profile"),

@@ -22,6 +22,8 @@ from dotacore.backend.config import (
     APP_VERSION,
     ARCHIVE_INTERVAL_HOURS_DEFAULT,
     ARCHIVE_MATCH_LIMIT_DEFAULT,
+    DAEMON_LOCKABLE_TASKS,
+    DAEMON_VALID_TASKS,
     FAILOVER_LAUNCH_MODES,
     FAILOVER_READY_MODES,
     SUPPORTED_API_PROVIDERS,
@@ -33,6 +35,7 @@ from dotacore.frontend import TerminalUI, launch_ui, list_uis
 from dotacore.frontend.cli.archives import ArchivesCLI
 from dotacore.frontend.cli.config_cli import ConfigCLI, known_config_choices
 from dotacore.frontend.cli.credentials import CredentialsCLI, known_credential_choices
+from dotacore.frontend.cli.daemon import DaemonCLI, strip_daemon_flag
 from dotacore.frontend.cli.failover import FailoverCLI
 from dotacore.frontend.cli.watcher import MatchWatchRunner
 
@@ -257,6 +260,12 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
         "--no-parse",
         action="store_true",
         help="Do not request/wait for an OpenDota parse job if replay info is missing (requires --profile)",
+    )
+    archive_watch_group.add_argument(
+        "--daemon",
+        "-d",
+        action="store_true",
+        help="Run archiving in an isolated background daemon process (global archive lock)",
     )
 
     archive_filter_group = archive_parser.add_argument_group(
@@ -847,6 +856,12 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
         action="store_true",
         help="Log and notify on trigger without actually launching Dota 2",
     )
+    fo_server_parser.add_argument(
+        "--daemon",
+        "-d",
+        action="store_true",
+        help="Run the failover server in an isolated background daemon process",
+    )
 
     fo_send_parser = failover_subparsers.add_parser(
         "send",
@@ -890,6 +905,12 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
         type=str,
         default=None,
         help="Custom path to Dota 2 game/dota/console.log for --ready-mode match",
+    )
+    fo_send_parser.add_argument(
+        "--daemon",
+        "-d",
+        action="store_true",
+        help="Run the failover sender in an isolated background daemon process",
     )
 
     fo_status_parser = failover_subparsers.add_parser(
@@ -1106,6 +1127,187 @@ def build_parser(*, include_examples: bool = False) -> argparse.ArgumentParser:
         default=None,
         help="Explicit Dota 2 installation directory override",
     )
+    dota_auto_accept_parser.add_argument(
+        "--daemon",
+        "-d",
+        action="store_true",
+        help="Run auto-accept in an isolated background daemon process",
+    )
+
+    daemon_common_parent = argparse.ArgumentParser(add_help=False)
+    daemon_common_parent.add_argument(
+        "--config-path",
+        metavar="PATH",
+        type=str,
+        default=argparse.SUPPRESS,
+        help="Override path to the user config file (default: ~/.dotacore/config.yaml)",
+    )
+    daemon_common_parent.add_argument(
+        "--vault-path",
+        metavar="PATH",
+        type=str,
+        default=argparse.SUPPRESS,
+        help="Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json)",
+    )
+
+    daemon_task_parent = argparse.ArgumentParser(add_help=False)
+    daemon_task_parent.add_argument(
+        "--tasks",
+        metavar="LIST",
+        type=str,
+        default=None,
+        help=f"Comma-separated tasks to run (overrides daemon.tasks; choices: {', '.join(DAEMON_VALID_TASKS)})",
+    )
+    daemon_task_parent.add_argument(
+        "--dota-path",
+        metavar="DIR",
+        type=str,
+        default=None,
+        help="Explicit Dota 2 installation directory override",
+    )
+    daemon_task_parent.add_argument(
+        "--dota-log-path",
+        metavar="PATH",
+        type=str,
+        default=None,
+        help="Custom path to Dota 2 game/dota/console.log",
+    )
+    daemon_restore_group = daemon_task_parent.add_mutually_exclusive_group()
+    daemon_restore_group.add_argument(
+        "--restore-focus",
+        dest="restore_focus",
+        action="store_true",
+        default=None,
+        help="Restore previous window focus after auto-accept confirms a match",
+    )
+    daemon_restore_group.add_argument(
+        "--no-restore-focus",
+        dest="restore_focus",
+        action="store_false",
+        default=None,
+        help="Disable restoring previous window focus after auto-accept",
+    )
+
+    daemon_parser = subparsers.add_parser(
+        "daemon",
+        aliases=["agent"],
+        parents=[daemon_common_parent, examples_parent],
+        help="Run background tasks (auto-accept, failover) without keeping a terminal open",
+        description=(
+            "Manage DotaCore's windowless user-session background daemon. "
+            "Runs in the logged-in desktop session (never Session 0) so desktop "
+            "features like auto-accept and Steam launch keep working seamlessly."
+        ),
+        epilog=format_epilog("daemon") if include_examples else None,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    daemon_subparsers = daemon_parser.add_subparsers(
+        dest="daemon_command",
+        title="daemon commands",
+        metavar="ACTION",
+    )
+
+    daemon_subparsers.add_parser(
+        "start",
+        parents=[daemon_common_parent, daemon_task_parent],
+        help="Start the windowless background daemon",
+        description="Launch the detached daemon worker running configured or specified tasks.",
+    )
+    daemon_stop_parser = daemon_subparsers.add_parser(
+        "stop",
+        parents=[daemon_common_parent],
+        help="Gracefully stop the running background daemon (or an ephemeral task)",
+        description="Request clean shutdown so failover senders emit stand-down before exiting.",
+    )
+    daemon_stop_target = daemon_stop_parser.add_mutually_exclusive_group()
+    daemon_stop_target.add_argument(
+        "--task",
+        choices=DAEMON_LOCKABLE_TASKS,
+        default=None,
+        help="Stop a specific ephemeral daemon task instead of the primary daemon",
+    )
+    daemon_stop_target.add_argument(
+        "--all",
+        dest="stop_all",
+        action="store_true",
+        help="Stop the primary daemon and all running ephemeral daemons",
+    )
+    daemon_subparsers.add_parser(
+        "restart",
+        parents=[daemon_common_parent, daemon_task_parent],
+        help="Restart the background daemon",
+        description="Gracefully stop the daemon (if running) and start it again.",
+    )
+    daemon_status_parser = daemon_subparsers.add_parser(
+        "status",
+        parents=[daemon_common_parent],
+        help="Show daemon running state, PID, active tasks, and autostart status",
+        description="Inspect the local user-session daemon status snapshot, ephemeral tasks, and OS login autostart.",
+    )
+    daemon_status_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print output as machine-readable JSON",
+    )
+    daemon_logs_parser = daemon_subparsers.add_parser(
+        "logs",
+        parents=[daemon_common_parent],
+        help="View or follow daemon logs (~/.dotacore/logs/daemon.log)",
+        description="Print the last N lines of the rotating primary or ephemeral daemon log file.",
+    )
+    daemon_logs_parser.add_argument(
+        "--task",
+        choices=DAEMON_LOCKABLE_TASKS,
+        default=None,
+        help="View logs for a specific ephemeral daemon task instead of the primary daemon",
+    )
+    daemon_logs_parser.add_argument(
+        "--lines",
+        "-n",
+        metavar="N",
+        type=int,
+        default=50,
+        help="Number of trailing log lines to print (default: 50)",
+    )
+    daemon_logs_parser.add_argument(
+        "--follow",
+        "-f",
+        action="store_true",
+        help="Keep streaming new log lines until Ctrl+C",
+    )
+    daemon_subparsers.add_parser(
+        "install",
+        parents=[daemon_common_parent],
+        help="Register the daemon to start automatically at user login (always reads config.yaml)",
+        description=(
+            "Install user-session autostart (Windows Task Scheduler InteractiveToken, "
+            "Linux systemd --user unit, or macOS launchd LaunchAgent). "
+            "Always reads daemon.tasks and settings dynamically from config.yaml at login."
+        ),
+    )
+    daemon_subparsers.add_parser(
+        "uninstall",
+        parents=[daemon_common_parent],
+        help="Remove login autostart registration for the daemon",
+        description="Unregister the OS login autostart entry for DotaCore's daemon.",
+    )
+    daemon_subparsers.add_parser(
+        "_run",
+        parents=[daemon_common_parent, daemon_task_parent],
+        description="Internal foreground worker loop for the detached daemon process.",
+    )
+    daemon_eph_parser = daemon_subparsers.add_parser(
+        "_run_ephemeral",
+        description="Internal foreground host for an isolated ephemeral -d daemon command.",
+    )
+    daemon_eph_parser.add_argument("--task", required=True, choices=DAEMON_LOCKABLE_TASKS)
+    daemon_eph_parser.add_argument("forwarded_argv", nargs=argparse.REMAINDER)
+    # Hide internal worker entrypoints from `dotacore daemon --help`.
+    daemon_subparsers._choices_actions = [
+        act
+        for act in daemon_subparsers._choices_actions
+        if act.dest not in ("_run", "_run_ephemeral")
+    ]
 
     return parser
 
@@ -1306,7 +1508,7 @@ def _resolve_help_parser(
     return current
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: Optional[List[str]] = None, *, _stop_event=None) -> int:
     """Launch the DotaCore application in non-interactive CLI mode."""
     raw_argv = (
         list(os.sys.argv[1:])
@@ -1400,6 +1602,16 @@ def main(argv: Optional[List[str]] = None) -> int:
             dota_path=Path(dota_path_val) if dota_path_val else None,
         )
         if fo_action in ("server", "standby", "listen"):
+            if getattr(args, "daemon", False):
+                res = fo_cli.service.start_ephemeral_daemon(
+                    task_key="failover-server",
+                    forwarded_argv=strip_daemon_flag(raw_argv or []),
+                )
+                if res.ok:
+                    ui.print_success(res.message)
+                    return 0
+                ui.print_error(res.message)
+                return 1
             return fo_cli.server_command(
                 bind_host=args.bind_host,
                 port=args.port,
@@ -1410,14 +1622,26 @@ def main(argv: Optional[List[str]] = None) -> int:
                 dota_launch_options=args.dota_launch_options,
                 skip_auto_switch=args.skip_auto_switch,
                 dry_run=args.dry_run,
+                stop_event=_stop_event,
             )
         if fo_action in ("send", "heartbeat"):
+            if getattr(args, "daemon", False):
+                res = fo_cli.service.start_ephemeral_daemon(
+                    task_key="failover-send",
+                    forwarded_argv=strip_daemon_flag(raw_argv or []),
+                )
+                if res.ok:
+                    ui.print_success(res.message)
+                    return 0
+                ui.print_error(res.message)
+                return 1
             return fo_cli.send_command(
                 target_url=args.target_url,
                 interval_seconds=args.interval_seconds,
                 ready_mode=args.ready_mode,
                 sender_id=args.sender_id,
                 dota_log_path=Path(args.dota_log_path) if args.dota_log_path else None,
+                stop_event=_stop_event,
             )
         if fo_action == "status":
             return fo_cli.status_command(target_url=args.target_url, as_json=args.json)
@@ -1527,6 +1751,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     interval_val is not None,
                     limit_val is not None,
                     no_parse_val,
+                    bool(getattr(args, "daemon", False)),
                     archive_dir_path is not None,
                     bool(active_filter_flags),
                 )
@@ -1539,6 +1764,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                     parser.print_help()
                 return 0
 
+            if bool(getattr(args, "daemon", False)) and profile_val is None:
+                parser.error("--daemon requires --profile.")
             if active_filter_flags and profile_val is None:
                 parser.error(
                     f"{', '.join(active_filter_flags)} require --profile."
@@ -1591,6 +1818,17 @@ def main(argv: Optional[List[str]] = None) -> int:
                 except ValueError as exc:
                     parser.error(str(exc))
 
+            if getattr(args, "daemon", False):
+                res = service.start_ephemeral_daemon(
+                    task_key="archive",
+                    forwarded_argv=strip_daemon_flag(raw_argv or []),
+                )
+                if res.ok:
+                    ui.print_success(res.message)
+                    return 0
+                ui.print_error(res.message)
+                return 1
+
             runner = MatchWatchRunner(
                 ui=ui,
                 service=service,
@@ -1608,9 +1846,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                 auto_parse=not no_parse_val,
                 archive_filters=archive_filters,
             )
-            return runner.run()
+            return runner.run(stop_event=_stop_event)
 
         # Guard archiving-only flags when a leaf action (list/check/repair/copy/delete) is selected.
+        if getattr(args, "daemon", False):
+            parser.error(f"--daemon cannot be used with 'archive {archive_action}'.")
         if active_filter_flags:
             parser.error(
                 f"Filter flag(s) {', '.join(active_filter_flags)} cannot be used with "
@@ -1801,6 +2041,16 @@ def main(argv: Optional[List[str]] = None) -> int:
                 provider_name=selected_provider,
                 dota_path=selected_dota_path,
             )
+            if getattr(args, "daemon", False):
+                res = service.start_ephemeral_daemon(
+                    task_key="auto-accept",
+                    forwarded_argv=strip_daemon_flag(raw_argv or []),
+                )
+                if res.ok:
+                    ui.print_success(res.message)
+                    return 0
+                ui.print_error(res.message)
+                return 1
             runner = MatchWatchRunner(
                 ui=ui,
                 service=service,
@@ -1809,9 +2059,69 @@ def main(argv: Optional[List[str]] = None) -> int:
                 dry_run_auto_accept=args.dry_run,
                 dota_log_path=Path(args.dota_log_path) if args.dota_log_path else None,
             )
-            return runner.run()
+            return runner.run(stop_event=_stop_event)
 
         parser.error(f"Unknown dota command: {dota_action}")
+
+    if getattr(args, "command", None) in ("daemon", "agent"):
+        daemon_action = getattr(args, "daemon_command", None)
+        if daemon_action is None:
+            daemon_parser = _get_subparser(parser, "daemon")
+            if daemon_parser is not None:
+                daemon_parser.print_help()
+            else:
+                parser.print_help()
+            return 0
+
+        cfg_path_val = getattr(args, "config_path", None)
+        vault_path_val = getattr(args, "vault_path", None)
+        dota_path_val = getattr(args, "dota_path", None)
+        dota_log_path_val = getattr(args, "dota_log_path", None)
+        ui = TerminalUI()
+        daemon_cli = DaemonCLI(
+            ui=ui,
+            config_path=Path(cfg_path_val) if cfg_path_val else None,
+            vault_path=Path(vault_path_val) if vault_path_val else None,
+            dota_path=Path(dota_path_val) if dota_path_val else None,
+        )
+        if daemon_action == "start":
+            return daemon_cli.start_command(
+                tasks=args.tasks,
+                restore_focus=args.restore_focus,
+                dota_log_path=Path(dota_log_path_val) if dota_log_path_val else None,
+            )
+        if daemon_action == "stop":
+            return daemon_cli.stop_command(task=args.task, stop_all=args.stop_all)
+        if daemon_action == "restart":
+            return daemon_cli.restart_command(
+                tasks=args.tasks,
+                restore_focus=args.restore_focus,
+                dota_log_path=Path(dota_log_path_val) if dota_log_path_val else None,
+            )
+        if daemon_action == "status":
+            return daemon_cli.status_command(as_json=args.json)
+        if daemon_action == "logs":
+            return daemon_cli.logs_command(lines=args.lines, follow=args.follow, task=args.task)
+        if daemon_action == "install":
+            return daemon_cli.install_command()
+        if daemon_action == "uninstall":
+            return daemon_cli.uninstall_command()
+        if daemon_action == "_run":
+            return daemon_cli.run_worker_command(
+                tasks=args.tasks,
+                restore_focus=args.restore_focus,
+                dota_log_path=Path(dota_log_path_val) if dota_log_path_val else None,
+            )
+        if daemon_action == "_run_ephemeral":
+            forwarded = list(args.forwarded_argv or [])
+            if forwarded and forwarded[0] == "--":
+                forwarded = forwarded[1:]
+            return daemon_cli.run_ephemeral_worker_command(
+                task_key=args.task,
+                forwarded_argv=forwarded,
+                runner=lambda fwd, ev: main(fwd, _stop_event=ev),
+            )
+        parser.error(f"Unknown daemon command: {daemon_action}")
 
     _validate_args(parser, args)
 

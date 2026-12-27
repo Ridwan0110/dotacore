@@ -14,6 +14,9 @@ from .config import (
     CONFIG_ENV_FILE_VAR,
     CONFIG_FILENAME,
     CREDENTIALS_ENV_DIR_VAR,
+    DAEMON_AUTO_ACCEPT_RESTORE_FOCUS_ENV_VAR,
+    DAEMON_TASKS_ENV_VAR,
+    DAEMON_VALID_TASKS,
     DEFAULT_API_PROVIDER,
     DEFAULT_CONFIG_DIR,
     FAILOVER_BIND_ENV_VAR,
@@ -128,6 +131,22 @@ KNOWN_CONFIG_KEYS: dict[str, ConfigKeySpec] = {
         description="Optional Steam ID (32-bit account ID or 64-bit SteamID64) verified before failover launches Dota 2.",
         env_var=FAILOVER_STEAM_ID_ENV_VAR,
         value_type="steam_id",
+    ),
+    "daemon.tasks": ConfigKeySpec(
+        key="daemon.tasks",
+        default="",
+        description=(
+            f"Comma-separated background daemon tasks to run ({', '.join(DAEMON_VALID_TASKS)})."
+        ),
+        env_var=DAEMON_TASKS_ENV_VAR,
+        value_type="daemon_tasks",
+    ),
+    "daemon.auto_accept_restore_focus": ConfigKeySpec(
+        key="daemon.auto_accept_restore_focus",
+        default=False,
+        description="Restore previous window focus after daemon auto-accepts a match.",
+        env_var=DAEMON_AUTO_ACCEPT_RESTORE_FOCUS_ENV_VAR,
+        value_type="bool",
     ),
 }
 
@@ -261,6 +280,23 @@ class AppConfigManager:
                     f"Value '{fval}' for '{spec.key}' must be <= {spec.max_value:g}."
                 )
             return fval
+        if spec.value_type == "bool":
+            if isinstance(raw_value, bool):
+                return raw_value
+            text = str(raw_value).strip().lower()
+            if text in ("1", "true", "yes", "on"):
+                return True
+            if text in ("0", "false", "no", "off"):
+                return False
+            raise ValueError(
+                f"Invalid boolean value '{raw_value}' for '{spec.key}'. "
+                "Expected one of: true, false, 1, 0, yes, no, on, off."
+            )
+        if spec.value_type == "daemon_tasks":
+            from .daemon import parse_daemon_tasks
+
+            tasks = parse_daemon_tasks(str(raw_value))
+            return ",".join(tasks)
         if spec.value_type == "steam_id":
             cleaned = str(raw_value).strip()
             if not cleaned:

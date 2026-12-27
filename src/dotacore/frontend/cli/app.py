@@ -62,6 +62,7 @@ class CLIApp:
             "archive.delete",
             "credentials.manage",
             "config.manage",
+            "daemon.manage",
             "failover.sender",
             "failover.standby",
         }
