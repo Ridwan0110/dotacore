@@ -86,6 +86,8 @@ def test_default_help_omits_examples(capsys):
         (["dota", "status", "--examples"], "dotacore dota status --json"),
         (["dota", "auto-accept", "--examples"], "dotacore dota auto-accept --restore-focus"),
         (["game", "accept", "--examples"], "dotacore dota accept --dry-run"),
+        (["daemon", "--examples"], "dotacore daemon start --tasks auto-accept,failover-send"),
+        (["agent", "--examples"], "dotacore daemon status --json"),
     ],
 )
 def test_examples_flag_prints_help_with_examples_and_exits_zero(argv, expected_snippet, capsys):
