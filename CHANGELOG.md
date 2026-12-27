@@ -1,3 +1,26 @@
+## Version: v0.8.0
+
+Release v0.8.0 turns DotaCore into an installable Python package with a `dotacore` command, moves default caches and replays into `~/.dotacore/`, adds on-demand CLI examples with `--examples`, and introduces automated GitHub Release wheel builds.
+
+## Added
+- Installable wheel packaging via `pyproject.toml` providing the `dotacore` command (`dotacore.exe` on Windows) and `python -m dotacore` (feature)
+- `--examples` flag displaying command usage examples with `--help` without running the command (feature)
+- Automated wheel build and smoke-test job in CI plus a tag-triggered GitHub Release workflow publishing wheel, source archive, and checksum assets (feature)
+- Packaging and CLI example validation tests (improvement)
+
+## Changed
+- Reorganized source files into the `src/dotacore/` package layout and removed the standalone `dotacore.py` script (improvement)
+- Moved API constants caches to `~/.dotacore/cache/` and default replay archives to `~/.dotacore/replays/` so they no longer depend on the working directory or install folder (improvement)
+- Moved CLI usage examples out of default `--help` output into a single shared module rendered into `docs/CLI Arguments.md` (improvement)
+- Switched version reporting to read directly from installed package metadata with `pyproject.toml` as the single source of truth (improvement)
+- Updated Docker image and Compose setup to install the package and store data under `/config` and `/config/replays` (improvement)
+- Bumped version to `0.8.0` (misc)
+- Updated `README.md`, `AGENTS.md`, `docs/VARIABLES.md`, and regenerated `docs/Backend Capabilities.md` and `docs/CLI Arguments.md` (misc)
+
+## Fixed
+- Fixed an intermittent flake in the encrypted credential vault tamper-detection test caused by base64 padding bits (bug)
+- Fixed leftover `dotacore.py` headings in generated CLI documentation (bug)
+
 ## Version: v0.7.0
 
 Release v0.7.0 reorganizes Dota 2 utilities under the `dota` subcommand, adds `dota status` with Steam profile inspection, introduces account switching for `dota launch` and `failover server`, and hardens failover startup checks, launch verification waits, and 60-second Discord progress notifications.
