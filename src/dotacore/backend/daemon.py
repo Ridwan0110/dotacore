@@ -471,6 +471,19 @@ def format_config_drift_warning(
             f"auto_accept_restore_focus (running: {str(run_rf).lower()}; "
             f"config: {str(cur_rf).lower()})"
         )
+    if "archive" in run_tasks or "archive" in cur_tasks:
+        for field in (
+            "archive_profile_id",
+            "archive_interval_hours",
+            "archive_scan_limit",
+            "archive_dir",
+            "archive_no_parse",
+        ):
+            if field in running_snapshot or field in current_snapshot:
+                rv = running_snapshot.get(field)
+                cv = current_snapshot.get(field)
+                if rv != cv:
+                    diffs.append(f"{field} (running: {rv!r}; config: {cv!r})")
     if not diffs:
         return None
     return (

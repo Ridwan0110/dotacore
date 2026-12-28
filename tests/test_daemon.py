@@ -497,3 +497,51 @@ def test_foreground_runners_respect_task_locks(tmp_path: Path, monkeypatch):
         assert still_held is not None and still_held.owner == "ephemeral"
     finally:
         release_task_locks(paths, ("archive",))
+
+
+def test_archive_daemon_task_and_config_defaults(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("DOTACORE_CONFIG_DIR", str(tmp_path))
+    cfg = AppConfigManager()
+
+    # Default archive.dir resolves dynamically from DOTACORE_CONFIG_DIR
+    expected_default_dir = str(tmp_path / "replays")
+    assert cfg.get_value("archive.dir") == expected_default_dir
+    archive_dir_entry = next(e for e in cfg.list_entries() if e.key == "archive.dir")
+    assert archive_dir_entry.value == expected_default_dir
+    assert archive_dir_entry.default == expected_default_dir
+
+    # `archive` is accepted in daemon.tasks
+    assert cfg.set_value("daemon.tasks", "auto-accept,failover-send,archive") == (
+        "auto-accept,failover-send,archive"
+    )
+    assert cfg.set_value("archive.profile_id", "https://www.opendota.com/players/86745124") == "86745124"
+    assert cfg.set_value("archive.interval_hours", "3.5") == 3.5
+    assert cfg.set_value("archive.scan_limit", "25") == 25
+    assert cfg.set_value("archive.dir", str(tmp_path / "my_archive")) == str(tmp_path / "my_archive")
+    assert cfg.set_value("archive.no_parse", "true") is True
+
+    # Running plain `dotacore archive` starts archiving immediately using config defaults
+    with patch("dotacore.cli.MatchWatchRunner") as mock_runner_cls:
+        mock_runner_cls.return_value.run.return_value = 0
+        assert dotacore.main(["archive"]) == 0
+    kwargs = mock_runner_cls.call_args.kwargs
+    assert kwargs["archive_matches"] is True
+    assert kwargs["profile_id"] == "86745124"
+    assert kwargs["archive_interval_hours"] == 3.5
+    assert kwargs["archive_limit"] == 25
+    assert kwargs["archive_dir"] == tmp_path / "my_archive"
+    assert kwargs["auto_parse"] is False
+
+    # Config drift warning detects archive.interval_hours changes when `archive` is enabled
+    run_snap = {
+        "tasks": ["archive"],
+        "auto_accept_restore_focus": False,
+        "archive_profile_id": "86745124",
+        "archive_interval_hours": 3.5,
+        "archive_scan_limit": 25,
+        "archive_dir": "",
+        "archive_no_parse": False,
+    }
+    cur_snap = dict(run_snap, archive_interval_hours=12.0)
+    warn = format_config_drift_warning(run_snap, cur_snap)
+    assert warn is not None and "archive_interval_hours" in warn

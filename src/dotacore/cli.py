@@ -1736,14 +1736,25 @@ def main(argv: Optional[List[str]] = None, *, _stop_event=None) -> int:
     if getattr(args, "command", None) in ("archive", "archives", "replay", "replays"):
         archive_action = getattr(args, "archive_command", None)
         archive_dir_val = getattr(args, "archive_dir", None)
-        archive_dir_path = Path(archive_dir_val) if archive_dir_val else None
         active_filter_flags = _collect_archive_filter_flags(args)
+        ui = TerminalUI()
+        service = DotaCoreService(provider_name=selected_provider)
+
+        cfg_dir_raw = str(service.get_config("archive.dir") or "").strip()
+        archive_dir_path = (
+            Path(archive_dir_val)
+            if archive_dir_val
+            else (Path(cfg_dir_raw).expanduser() if cfg_dir_raw else None)
+        )
 
         if archive_action is None:
             profile_val = getattr(args, "profile_id", None)
             interval_val = getattr(args, "archive_interval", None)
             limit_val = getattr(args, "limit", None)
             no_parse_val = bool(getattr(args, "no_parse", False))
+
+            cfg_profile_raw = str(service.get_config("archive.profile_id") or "").strip()
+            effective_profile = profile_val if profile_val is not None else (cfg_profile_raw or None)
 
             has_any_archive_arg = any(
                 (
@@ -1752,11 +1763,11 @@ def main(argv: Optional[List[str]] = None, *, _stop_event=None) -> int:
                     limit_val is not None,
                     no_parse_val,
                     bool(getattr(args, "daemon", False)),
-                    archive_dir_path is not None,
+                    archive_dir_val is not None,
                     bool(active_filter_flags),
                 )
             )
-            if not has_any_archive_arg:
+            if not has_any_archive_arg and effective_profile is None:
                 archive_parser = _get_archive_parser(parser)
                 if archive_parser is not None:
                     archive_parser.print_help()
@@ -1764,30 +1775,44 @@ def main(argv: Optional[List[str]] = None, *, _stop_event=None) -> int:
                     parser.print_help()
                 return 0
 
-            if bool(getattr(args, "daemon", False)) and profile_val is None:
+            if bool(getattr(args, "daemon", False)) and effective_profile is None:
                 parser.error("--daemon requires --profile.")
-            if active_filter_flags and profile_val is None:
+            if active_filter_flags and effective_profile is None:
                 parser.error(
                     f"{', '.join(active_filter_flags)} require --profile."
                 )
             _validate_non_negative_filter_values(parser, args)
             if interval_val is not None:
-                if profile_val is None:
+                if effective_profile is None:
                     parser.error("--archive-interval requires --profile.")
                 if interval_val <= 0:
                     parser.error("--archive-interval must be greater than 0.")
             if limit_val is not None:
-                if profile_val is None:
+                if effective_profile is None:
                     parser.error("--limit requires --profile.")
                 if limit_val < 1:
                     parser.error("--limit must be at least 1.")
-            if no_parse_val and profile_val is None:
+            if no_parse_val and effective_profile is None:
                 parser.error("--no-parse requires --profile.")
-            if archive_dir_path is not None and profile_val is None:
+            if archive_dir_val is not None and effective_profile is None:
                 parser.error("--archive-dir requires an archive action or --profile.")
 
-            ui = TerminalUI()
-            service = DotaCoreService(provider_name=selected_provider)
+            effective_interval = (
+                interval_val
+                if interval_val is not None
+                else float(service.get_config("archive.interval_hours"))
+            )
+            effective_limit = (
+                limit_val
+                if limit_val is not None
+                else int(service.get_config("archive.scan_limit"))
+            )
+            effective_no_parse = (
+                True
+                if no_parse_val
+                else bool(service.get_config("archive.no_parse"))
+            )
+
             archive_filters = None
             if active_filter_flags:
                 try:
@@ -1833,17 +1858,13 @@ def main(argv: Optional[List[str]] = None, *, _stop_event=None) -> int:
                 ui=ui,
                 service=service,
                 archive_matches=True,
-                profile_id=profile_val,
+                profile_id=effective_profile,
                 archive_dir=archive_dir_path,
-                archive_interval_hours=(
-                    interval_val if interval_val is not None else ARCHIVE_INTERVAL_HOURS_DEFAULT
-                ),
-                archive_limit=(
-                    limit_val if limit_val is not None else ARCHIVE_MATCH_LIMIT_DEFAULT
-                ),
+                archive_interval_hours=effective_interval,
+                archive_limit=effective_limit,
                 auto_decompress=False,
                 keep_archive=False,
-                auto_parse=not no_parse_val,
+                auto_parse=not effective_no_parse,
                 archive_filters=archive_filters,
             )
             return runner.run(stop_event=_stop_event)
@@ -1865,8 +1886,6 @@ def main(argv: Optional[List[str]] = None, *, _stop_event=None) -> int:
         if archive_action != "repair" and getattr(args, "no_parse", False):
             parser.error(f"--no-parse cannot be used with 'archive {archive_action}'.")
 
-        ui = TerminalUI()
-        service = DotaCoreService(provider_name=selected_provider)
         archives_cli = ArchivesCLI(
             ui=ui,
             service=service,

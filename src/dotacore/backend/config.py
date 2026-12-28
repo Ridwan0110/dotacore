@@ -28,6 +28,11 @@ DOWNLOADS_DB_FILENAME = "downloads.json"
 # Background match archiving defaults
 ARCHIVE_INTERVAL_HOURS_DEFAULT = 6.0
 ARCHIVE_MATCH_LIMIT_DEFAULT = 10
+ARCHIVE_PROFILE_ID_ENV_VAR = "DOTACORE_ARCHIVE_PROFILE_ID"
+ARCHIVE_INTERVAL_HOURS_ENV_VAR = "DOTACORE_ARCHIVE_INTERVAL_HOURS"
+ARCHIVE_SCAN_LIMIT_ENV_VAR = "DOTACORE_ARCHIVE_SCAN_LIMIT"
+ARCHIVE_DIR_ENV_VAR = "DOTACORE_ARCHIVE_DIR"
+ARCHIVE_NO_PARSE_ENV_VAR = "DOTACORE_ARCHIVE_NO_PARSE"
 
 # Dota 2 console log and watch-engine defaults
 CONSOLE_LOG_RELATIVE_PATH = Path("game") / "dota" / "console.log"
@@ -109,7 +114,7 @@ DAEMON_STATUS_FILENAME = "daemon.status.json"
 DAEMON_STOP_FILENAME = "daemon.stop"
 DAEMON_LOGS_DIRNAME = "logs"
 DAEMON_LOG_FILENAME = "daemon.log"
-DAEMON_VALID_TASKS = ("auto-accept", "failover-send", "failover-server")
+DAEMON_VALID_TASKS = ("auto-accept", "failover-send", "failover-server", "archive")
 DAEMON_LOCKABLE_TASKS = ("auto-accept", "failover-send", "failover-server", "archive")
 DAEMON_LOCKS_DIRNAME = "locks"
 DAEMON_EPHEMERAL_DIRNAME = "ephemeral"

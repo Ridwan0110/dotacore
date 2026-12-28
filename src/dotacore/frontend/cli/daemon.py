@@ -44,6 +44,7 @@ from dotacore.backend.watch_engine import WatchTask
 from dotacore.backend.watch_tasks import (
     FailoverHeartbeatTask,
     FailoverStandbyTask,
+    MatchArchiveTask,
     MatchAutoAcceptTask,
 )
 from dotacore.backend.window_control import check_auto_accept_support
@@ -188,10 +189,17 @@ class DaemonCLI:
         configured_tasks = str(self.service.get_config("daemon.tasks") or "")
         tasks = list(parse_daemon_tasks(configured_tasks))
         restore_focus = bool(self.service.get_config("daemon.auto_accept_restore_focus"))
-        return {
+        snapshot: dict[str, Any] = {
             "tasks": tasks,
             "auto_accept_restore_focus": restore_focus,
         }
+        if "archive" in tasks:
+            snapshot["archive_profile_id"] = str(self.service.get_config("archive.profile_id") or "")
+            snapshot["archive_interval_hours"] = float(self.service.get_config("archive.interval_hours"))
+            snapshot["archive_scan_limit"] = int(self.service.get_config("archive.scan_limit"))
+            snapshot["archive_dir"] = str(self.service.get_config("archive.dir") or "")
+            snapshot["archive_no_parse"] = bool(self.service.get_config("archive.no_parse"))
+        return snapshot
 
     def _resolve_tasks(
         self,
@@ -608,6 +616,51 @@ class DaemonCLI:
                         "Registered task: failover-server (bind=%s, launch_mode=%s)",
                         bind_label,
                         launch_mode,
+                    )
+
+                elif task_name == "archive":
+                    try:
+                        raw_profile = str(self.service.get_config("archive.profile_id") or "").strip()
+                        if not raw_profile:
+                            raise ValueError(
+                                "archive.profile_id is not set. Run: "
+                                "dotacore config set archive.profile_id <ID_OR_URL>"
+                            )
+                        account_id = int(raw_profile)
+                        interval_hours = float(self.service.get_config("archive.interval_hours"))
+                        limit = int(self.service.get_config("archive.scan_limit"))
+                        raw_dir = str(self.service.get_config("archive.dir") or "").strip()
+                        archive_dir = (
+                            Path(raw_dir).expanduser()
+                            if raw_dir
+                            else self.service.default_output_dir
+                        )
+                        no_parse = bool(self.service.get_config("archive.no_parse"))
+                    except (ValueError, ConfigError) as exc:
+                        logger.error("Cannot enable archive: %s", exc)
+                        return 1
+
+                    archive_task = MatchArchiveTask(
+                        service=self.service,
+                        profile_id=account_id,
+                        archive_dir=archive_dir,
+                        interval_hours=interval_hours,
+                        limit=limit,
+                        auto_decompress=False,
+                        keep_archive=False,
+                        auto_parse=not no_parse,
+                        stop_event=event,
+                        on_info=log_ui.print_info,
+                        on_success=log_ui.print_success,
+                        on_warning=log_ui.print_warning,
+                    )
+                    worker_tasks.append(archive_task)
+                    logger.info(
+                        "Registered task: archive (profile=%d, interval=%gh, limit=%d, dir=%s)",
+                        account_id,
+                        interval_hours,
+                        limit,
+                        archive_dir,
                     )
 
             prev_sigterm = None

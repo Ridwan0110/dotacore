@@ -5,12 +5,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 import os
 from pathlib import Path
-from typing import Any, Mapping, Optional, Tuple
+from typing import Any, Callable, Mapping, Optional, Tuple
 
 from ..redu_config_manager import ConfigManager
 
 from .config import (
     API_PROVIDER_ENV_VAR,
+    ARCHIVE_DIR_ENV_VAR,
+    ARCHIVE_INTERVAL_HOURS_DEFAULT,
+    ARCHIVE_INTERVAL_HOURS_ENV_VAR,
+    ARCHIVE_SCAN_LIMIT_ENV_VAR,
+    ARCHIVE_MATCH_LIMIT_DEFAULT,
+    ARCHIVE_NO_PARSE_ENV_VAR,
+    ARCHIVE_PROFILE_ID_ENV_VAR,
     CONFIG_ENV_FILE_VAR,
     CONFIG_FILENAME,
     CREDENTIALS_ENV_DIR_VAR,
@@ -19,6 +26,7 @@ from .config import (
     DAEMON_VALID_TASKS,
     DEFAULT_API_PROVIDER,
     DEFAULT_CONFIG_DIR,
+    DEFAULT_REPLAY_DIR,
     FAILOVER_BIND_ENV_VAR,
     FAILOVER_DEFAULT_HOST,
     FAILOVER_DEFAULT_LAUNCH_MODE,
@@ -40,6 +48,7 @@ from .config import (
     FAILOVER_TIMEOUT_ENV_VAR,
     FAILOVER_TIMEOUT_SECONDS,
     SUPPORTED_API_PROVIDERS,
+    resolve_default_replay_dir,
 )
 from .exceptions import DotaCoreError
 
@@ -62,6 +71,7 @@ class ConfigKeySpec:
     value_type: str = "str"  # "str" | "int" | "float"
     min_value: Optional[float] = None
     max_value: Optional[float] = None
+    default_factory: Optional[Callable[[Mapping[str, str]], Any]] = None
 
 
 KNOWN_CONFIG_KEYS: dict[str, ConfigKeySpec] = {
@@ -146,6 +156,45 @@ KNOWN_CONFIG_KEYS: dict[str, ConfigKeySpec] = {
         default=False,
         description="Restore previous window focus after daemon auto-accepts a match.",
         env_var=DAEMON_AUTO_ACCEPT_RESTORE_FOCUS_ENV_VAR,
+        value_type="bool",
+    ),
+    "archive.profile_id": ConfigKeySpec(
+        key="archive.profile_id",
+        default="",
+        description="Default player profile ID, Steam64 ID, or URL used by `dotacore archive` and the daemon `archive` task.",
+        env_var=ARCHIVE_PROFILE_ID_ENV_VAR,
+        value_type="profile_id",
+    ),
+    "archive.interval_hours": ConfigKeySpec(
+        key="archive.interval_hours",
+        default=ARCHIVE_INTERVAL_HOURS_DEFAULT,
+        description="Default hours between background replay archive scans.",
+        env_var=ARCHIVE_INTERVAL_HOURS_ENV_VAR,
+        value_type="float",
+        min_value=0.01,
+        max_value=720.0,
+    ),
+    "archive.scan_limit": ConfigKeySpec(
+        key="archive.scan_limit",
+        default=ARCHIVE_MATCH_LIMIT_DEFAULT,
+        description="Default number of recent matches to scan per archive cycle.",
+        env_var=ARCHIVE_SCAN_LIMIT_ENV_VAR,
+        value_type="int",
+        min_value=1,
+        max_value=100,
+    ),
+    "archive.dir": ConfigKeySpec(
+        key="archive.dir",
+        default=str(DEFAULT_REPLAY_DIR),
+        description="Root directory for archived replays and downloads.json.",
+        env_var=ARCHIVE_DIR_ENV_VAR,
+        default_factory=lambda env: str(resolve_default_replay_dir(env)),
+    ),
+    "archive.no_parse": ConfigKeySpec(
+        key="archive.no_parse",
+        default=False,
+        description="Skip OpenDota parse requests when replay info is missing during archiving.",
+        env_var=ARCHIVE_NO_PARSE_ENV_VAR,
         value_type="bool",
     ),
 }
@@ -297,6 +346,23 @@ class AppConfigManager:
 
             tasks = parse_daemon_tasks(str(raw_value))
             return ",".join(tasks)
+        if spec.value_type == "profile_id":
+            cleaned = str(raw_value).strip()
+            if not cleaned:
+                return ""
+            from .game_finder import normalize_steam_id
+            import re as _re
+
+            # Accept player/profile URLs or raw 32-bit/64-bit IDs.
+            url_match = _re.search(r"players/(\d+)", cleaned, _re.IGNORECASE)
+            if url_match:
+                return str(int(url_match.group(1)))
+            steam64_url = _re.search(r"profiles/(\d{17})", cleaned, _re.IGNORECASE)
+            if steam64_url:
+                account_id, _steam64 = normalize_steam_id(steam64_url.group(1))
+                return str(account_id)
+            account_id, _steam64 = normalize_steam_id(cleaned)
+            return str(account_id)
         if spec.value_type == "steam_id":
             cleaned = str(raw_value).strip()
             if not cleaned:
@@ -306,6 +372,11 @@ class AppConfigManager:
             normalize_steam_id(cleaned)
             return cleaned
         return str(raw_value).strip()
+
+    def _resolve_default(self, spec: ConfigKeySpec) -> Any:
+        if spec.default_factory is not None:
+            return spec.default_factory(self.env)
+        return spec.default
 
     def get_value(self, key: str, *, include_env: bool = True) -> Any:
         spec = self.get_spec(key)
@@ -321,7 +392,7 @@ class AppConfigManager:
                 if stored is not None:
                     return self.validate_value(spec, stored)
 
-        return spec.default
+        return self._resolve_default(spec)
 
     def get_source(self, key: str, *, include_env: bool = True) -> str:
         spec = self.get_spec(key)
@@ -389,6 +460,7 @@ class AppConfigManager:
                     has_stored = True
                     stored_val = self.validate_value(spec, raw_stored)
 
+            default_val = self._resolve_default(spec)
             if has_env:
                 value = self.validate_value(spec, env_raw)
                 source = "env"
@@ -396,14 +468,14 @@ class AppConfigManager:
                 value = stored_val
                 source = "config"
             else:
-                value = spec.default
+                value = default_val
                 source = "default"
 
             entries.append(
                 ConfigEntry(
                     key=spec.key,
                     value=value,
-                    default=spec.default,
+                    default=default_val,
                     source=source,
                     description=spec.description,
                     env_var=spec.env_var,
