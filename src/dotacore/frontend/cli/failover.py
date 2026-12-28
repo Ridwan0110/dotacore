@@ -24,6 +24,7 @@ from dotacore.backend.config import (
     FAILOVER_STEAM_LOGIN_WAIT_SECONDS,
 )
 from dotacore.backend.credentials import CredentialManager, validate_secret_value
+from dotacore.backend.daemon import format_lock_conflict, task_lock_guard
 from dotacore.backend.exceptions import (
     CredentialError,
     FailoverAuthError,
@@ -460,45 +461,52 @@ class FailoverCLI:
             prev_sigterm = signal.getsignal(signal.SIGTERM)
             signal.signal(signal.SIGTERM, lambda _sig, _frame: event.set())
 
-        self.ui.print_section("Failover Server")
-        self.ui.print_info(f"Listening on: http://{bind_label}")
-        self.ui.print_info(f"Timeout: {resolved_timeout:g}s | Launch mode: {resolved_launch_mode}")
-        self.ui.print_info(f"Steam ID check: {steam_id_label}")
-        self.ui.print_info(
-            f"Discord alerts: {'configured' if webhook_url else 'not configured'}"
-        )
-        if dry_run:
-            self.ui.print_warning("DRY RUN enabled — Dota 2 will NOT actually be launched.")
+        with task_lock_guard(("failover-server",), owner="foreground") as (acquired, conflict):
+            if not acquired and conflict is not None:
+                if prev_sigterm is not None:
+                    signal.signal(signal.SIGTERM, prev_sigterm)
+                self.ui.print_error(format_lock_conflict(conflict))
+                return 1
 
-        startup_check = self.service.run_failover_startup_checks(
-            steam_id=resolved_steam_id,
-            launch_mode=resolved_launch_mode,
-            extra_args=launch_extra_args,
-            auto_switch_steam_account=not skip_auto_switch,
-        )
-        self.ui.print_section("Startup Check")
-        for check in startup_check.checks:
-            if check.ok:
-                self.ui.print_info(f"[OK] {check.message}")
-            else:
-                self.ui.print_warning(f"[WARN] {check.message}")
+            self.ui.print_section("Failover Server")
+            self.ui.print_info(f"Listening on: http://{bind_label}")
+            self.ui.print_info(f"Timeout: {resolved_timeout:g}s | Launch mode: {resolved_launch_mode}")
+            self.ui.print_info(f"Steam ID check: {steam_id_label}")
+            self.ui.print_info(
+                f"Discord alerts: {'configured' if webhook_url else 'not configured'}"
+            )
+            if dry_run:
+                self.ui.print_warning("DRY RUN enabled — Dota 2 will NOT actually be launched.")
 
-        self.ui.print_info("Waiting for heartbeats. Press Ctrl+C to stop.")
+            startup_check = self.service.run_failover_startup_checks(
+                steam_id=resolved_steam_id,
+                launch_mode=resolved_launch_mode,
+                extra_args=launch_extra_args,
+                auto_switch_steam_account=not skip_auto_switch,
+            )
+            self.ui.print_section("Startup Check")
+            for check in startup_check.checks:
+                if check.ok:
+                    self.ui.print_info(f"[OK] {check.message}")
+                else:
+                    self.ui.print_warning(f"[WARN] {check.message}")
 
-        engine = self.service.create_watch_engine(tasks=[task], on_error=self._on_task_error)
-        try:
-            engine.run(stop_event=event)
-        except OSError as exc:
-            self.ui.print_error(f"Failed to start failover server on {bind_label}: {exc}")
-            return 1
-        except KeyboardInterrupt:
-            pass
-        finally:
-            if prev_sigterm is not None:
-                signal.signal(signal.SIGTERM, prev_sigterm)
+            self.ui.print_info("Waiting for heartbeats. Press Ctrl+C to stop.")
 
-        self.ui.print_info("Failover server stopped.")
-        return 0
+            engine = self.service.create_watch_engine(tasks=[task], on_error=self._on_task_error)
+            try:
+                engine.run(stop_event=event)
+            except OSError as exc:
+                self.ui.print_error(f"Failed to start failover server on {bind_label}: {exc}")
+                return 1
+            except KeyboardInterrupt:
+                pass
+            finally:
+                if prev_sigterm is not None:
+                    signal.signal(signal.SIGTERM, prev_sigterm)
+
+            self.ui.print_info("Failover server stopped.")
+            return 0
 
     def send_command(
         self,
@@ -572,40 +580,47 @@ class FailoverCLI:
 
             signal.signal(signal.SIGTERM, _on_sigterm)
 
-        self.ui.print_section("Failover Sender")
-        self.ui.print_info(f"Target: {resolved_target}")
-        self.ui.print_info(
-            f"Sender ID: {resolved_sender_id} | Ready mode: {resolved_ready_mode} | "
-            f"Interval: {resolved_interval:g}s"
-        )
-        self.ui.print_info(
-            "Graceful exit (Ctrl+C / SIGTERM) sends stand-down; "
-            "sudden power loss skips stand-down and triggers backup launch."
-        )
+        with task_lock_guard(("failover-send",), owner="foreground") as (acquired, conflict):
+            if not acquired and conflict is not None:
+                if prev_sigterm is not None:
+                    signal.signal(signal.SIGTERM, prev_sigterm)
+                self.ui.print_error(format_lock_conflict(conflict))
+                return 1
 
-        auth_failed = False
+            self.ui.print_section("Failover Sender")
+            self.ui.print_info(f"Target: {resolved_target}")
+            self.ui.print_info(
+                f"Sender ID: {resolved_sender_id} | Ready mode: {resolved_ready_mode} | "
+                f"Interval: {resolved_interval:g}s"
+            )
+            self.ui.print_info(
+                "Graceful exit (Ctrl+C / SIGTERM) sends stand-down; "
+                "sudden power loss skips stand-down and triggers backup launch."
+            )
 
-        def _on_err(t, exc: Exception) -> None:
-            nonlocal auth_failed
-            if isinstance(exc, FailoverAuthError):
-                auth_failed = True
-                task.set_stop_reason("auth_error")
-                event.set()
-            self._on_task_error(t, exc)
+            auth_failed = False
 
-        engine = self.service.create_watch_engine(tasks=[task], on_error=_on_err)
-        try:
-            engine.run(stop_event=event)
-        except KeyboardInterrupt:
-            pass
-        finally:
-            if prev_sigterm is not None:
-                signal.signal(signal.SIGTERM, prev_sigterm)
+            def _on_err(t, exc: Exception) -> None:
+                nonlocal auth_failed
+                if isinstance(exc, FailoverAuthError):
+                    auth_failed = True
+                    task.set_stop_reason("auth_error")
+                    event.set()
+                self._on_task_error(t, exc)
 
-        if auth_failed:
-            return 1
-        self.ui.print_info("Failover sender stopped.")
-        return 0
+            engine = self.service.create_watch_engine(tasks=[task], on_error=_on_err)
+            try:
+                engine.run(stop_event=event)
+            except KeyboardInterrupt:
+                pass
+            finally:
+                if prev_sigterm is not None:
+                    signal.signal(signal.SIGTERM, prev_sigterm)
+
+            if auth_failed:
+                return 1
+            self.ui.print_info("Failover sender stopped.")
+            return 0
 
     def status_command(self, *, target_url: Optional[str] = None, as_json: bool = False) -> int:
         token = self._resolve_token()

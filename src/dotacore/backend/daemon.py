@@ -14,6 +14,7 @@ Phase 1 IPC uses simple atomic files under ~/.dotacore/ (or DOTACORE_CONFIG_DIR)
 from __future__ import annotations
 
 from collections import deque
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
@@ -28,7 +29,7 @@ import sys
 import tempfile
 import threading
 import time
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Iterator, Optional, Sequence
 from xml.sax.saxutils import escape as xml_escape
 
 from .config import (
@@ -320,16 +321,68 @@ def find_lock_conflicts(
 
 
 def format_lock_conflict(conflict: TaskLockInfo) -> str:
-    """Human-readable conflict message when a task is already locked by another daemon."""
+    """Human-readable conflict message when a task is already locked by another instance."""
     if conflict.owner == "primary":
         return (
             f"Task '{conflict.task}' is already running (pid={conflict.pid}, primary daemon). "
             "Stop it first or run `dotacore daemon restart`."
         )
+    if conflict.owner == "foreground":
+        return (
+            f"Task '{conflict.task}' is already running (pid={conflict.pid}, foreground). "
+            "Stop it first before starting another instance."
+        )
     return (
         f"Task '{conflict.task}' is already running (pid={conflict.pid}, ephemeral daemon). "
         f"Stop it first with `dotacore daemon stop --task {conflict.task}`."
     )
+
+
+@contextmanager
+def task_lock_guard(
+    task_keys: Sequence[str],
+    *,
+    owner: str = "foreground",
+    base_dir: Optional[Path] = None,
+    pid_alive_fn: Callable[[int], bool] = lambda p: is_pid_running(p),
+) -> Iterator[tuple[bool, Optional[TaskLockInfo]]]:
+    """
+    Acquire per-task locks for a foreground run and release them on exit.
+
+    If the current process already holds a lock (e.g. running inside `_run_ephemeral`),
+    that lock is preserved without overwriting its owner or releasing it early.
+    """
+    paths = DaemonPaths.resolve(base_dir)
+    my_pid = os.getpid()
+    to_acquire: list[str] = []
+    for key in task_keys:
+        holder = check_task_lock(paths, key, pid_alive_fn=pid_alive_fn)
+        if holder is not None and holder.pid == my_pid:
+            continue
+        if holder is not None:
+            yield False, holder
+            return
+        to_acquire.append(key)
+
+    if not to_acquire:
+        yield True, None
+        return
+
+    acquired, conflict = acquire_task_locks(
+        paths,
+        to_acquire,
+        owner=owner,
+        pid=my_pid,
+        pid_alive_fn=pid_alive_fn,
+    )
+    if not acquired:
+        yield False, conflict
+        return
+
+    try:
+        yield True, None
+    finally:
+        release_task_locks(paths, to_acquire, pid=my_pid)
 
 
 def acquire_task_locks(

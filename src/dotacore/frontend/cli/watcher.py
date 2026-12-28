@@ -9,6 +9,7 @@ from typing import Optional, Union
 
 from dotacore.backend.archive_filters import ArchiveFilterConfig
 from dotacore.backend.config import ARCHIVE_INTERVAL_HOURS_DEFAULT, ARCHIVE_MATCH_LIMIT_DEFAULT
+from dotacore.backend.daemon import format_lock_conflict, task_lock_guard
 from dotacore.backend.exceptions import ConsoleLogNotFoundError
 from dotacore.backend.interfaces import BaseUI
 from dotacore.backend.log_watcher import DotaMatchEvent, DotaMatchEventType
@@ -163,42 +164,53 @@ class MatchWatchRunner:
             )
             return 1
 
-        self.ui.print_section("Watch Mode")
-        for task in tasks:
-            if task.name == "auto_accept_match" and self.dry_run_auto_accept:
-                self.ui.print_info(f"Enabled task: {task.name} (dry-run)")
-            else:
-                self.ui.print_info(f"Enabled task: {task.name}")
+        lock_keys: list[str] = []
         if self.auto_accept_match:
-            target_log = self.dota_log_path or self.service.get_console_log_path()
-            self.ui.print_info(f"Monitoring log: {target_log}")
-            if self.restore_focus_on_match_accept:
-                self.ui.print_info("Will restore focus to the previous window after match accept.")
+            lock_keys.append("auto-accept")
         if self.archive_matches:
-            resolved_dir = (self.archive_dir or self.service.default_output_dir).resolve()
-            account_id = self._parse_profile_id()
-            self.ui.print_info(
-                f"Archiving profile #{account_id} every {self.archive_interval_hours:g}h "
-                f"(first run now, limit={self.archive_limit}) -> {resolved_dir / str(account_id)}"
-            )
-            self.ui.print_info(f"Downloads index: {resolved_dir / 'downloads.json'}")
-            if self.archive_filters is not None and not self.archive_filters.is_empty:
-                heroes_map = (
-                    self.service.get_heroes_map() if self.archive_filters.hero_ids else None
-                )
+            lock_keys.append("archive")
+
+        with task_lock_guard(lock_keys, owner="foreground") as (acquired, conflict):
+            if not acquired and conflict is not None:
+                self.ui.print_error(format_lock_conflict(conflict))
+                return 1
+
+            self.ui.print_section("Watch Mode")
+            for task in tasks:
+                if task.name == "auto_accept_match" and self.dry_run_auto_accept:
+                    self.ui.print_info(f"Enabled task: {task.name} (dry-run)")
+                else:
+                    self.ui.print_info(f"Enabled task: {task.name}")
+            if self.auto_accept_match:
+                target_log = self.dota_log_path or self.service.get_console_log_path()
+                self.ui.print_info(f"Monitoring log: {target_log}")
+                if self.restore_focus_on_match_accept:
+                    self.ui.print_info("Will restore focus to the previous window after match accept.")
+            if self.archive_matches:
+                resolved_dir = (self.archive_dir or self.service.default_output_dir).resolve()
+                account_id = self._parse_profile_id()
                 self.ui.print_info(
-                    f"Active filters (this session): {self.archive_filters.describe(heroes_map=heroes_map)}"
+                    f"Archiving profile #{account_id} every {self.archive_interval_hours:g}h "
+                    f"(first run now, limit={self.archive_limit}) -> {resolved_dir / str(account_id)}"
                 )
-        self.ui.print_info("Running watch loop. Press Ctrl+C to stop.")
+                self.ui.print_info(f"Downloads index: {resolved_dir / 'downloads.json'}")
+                if self.archive_filters is not None and not self.archive_filters.is_empty:
+                    heroes_map = (
+                        self.service.get_heroes_map() if self.archive_filters.hero_ids else None
+                    )
+                    self.ui.print_info(
+                        f"Active filters (this session): {self.archive_filters.describe(heroes_map=heroes_map)}"
+                    )
+            self.ui.print_info("Running watch loop. Press Ctrl+C to stop.")
 
-        engine = self.service.create_watch_engine(tasks=tasks, on_error=self._on_task_error)
-        try:
-            engine.run(stop_event=stop_event)
-        except ConsoleLogNotFoundError as exc:
-            self.ui.print_error(str(exc))
-            return 1
-        except KeyboardInterrupt:
-            pass
+            engine = self.service.create_watch_engine(tasks=tasks, on_error=self._on_task_error)
+            try:
+                engine.run(stop_event=stop_event)
+            except ConsoleLogNotFoundError as exc:
+                self.ui.print_error(str(exc))
+                return 1
+            except KeyboardInterrupt:
+                pass
 
-        self.ui.print_info("Watch mode stopped.")
-        return 0
+            self.ui.print_info("Watch mode stopped.")
+            return 0
