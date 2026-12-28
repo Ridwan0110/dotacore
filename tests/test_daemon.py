@@ -21,6 +21,7 @@ from dotacore.backend.daemon import (
     check_task_lock,
     create_daemon_logger,
     format_config_drift_warning,
+    format_lock_conflict,
     install_autostart,
     parse_daemon_tasks,
     read_log_tail,
@@ -28,6 +29,7 @@ from dotacore.backend.daemon import (
     read_status_file,
     release_task_locks,
     resolve_windowless_python,
+    task_lock_guard,
     uninstall_autostart,
     write_pid_file,
 )
@@ -427,3 +429,71 @@ def test_ephemeral_daemon_flag_dispatch_and_validation(tmp_path: Path, capsys):
         dotacore.main(["archive", "list", "-d"])
     assert exc.value.code == 2
     assert "unrecognized arguments" in capsys.readouterr().err
+
+
+def test_foreground_runners_respect_task_locks(tmp_path: Path, monkeypatch):
+    from dotacore.frontend.cli.failover import FailoverCLI
+    from dotacore.frontend.cli.watcher import MatchWatchRunner
+
+    monkeypatch.setenv("DOTACORE_CONFIG_DIR", str(tmp_path))
+    paths = DaemonPaths.resolve(tmp_path)
+    fake_log = tmp_path / "console.log"
+    fake_log.write_text("", encoding="utf-8")
+
+    # Simulate primary daemon holding auto-accept and failover-send locks under another live PID
+    other_pid = 999991
+    alive = {other_pid}
+    acquire_task_locks(
+        paths,
+        ("auto-accept", "failover-send", "failover-server"),
+        owner="primary",
+        pid=other_pid,
+        pid_alive_fn=alive.__contains__,
+    )
+
+    with patch("dotacore.backend.daemon.is_pid_running", side_effect=lambda p: p in alive or p == other_pid):
+        # 1. Foreground MatchWatchRunner (auto-accept) must refuse
+        ui = MagicMock()
+        service = DotaCoreService()
+        runner = MatchWatchRunner(
+            ui=ui,
+            service=service,
+            auto_accept_match=True,
+            dota_log_path=fake_log,
+            dry_run_auto_accept=True,
+        )
+        with patch.object(service, "create_watch_engine") as mock_engine:
+            assert runner.run() == 1
+            mock_engine.assert_not_called()
+        assert "already running" in ui.print_error.call_args[0][0]
+        assert "primary daemon" in ui.print_error.call_args[0][0]
+
+        # 2. Foreground FailoverCLI.send_command must refuse
+        fo_ui = MagicMock()
+        fo_service = DotaCoreService(config=AppConfigManager(config_path=tmp_path / "cfg.yaml"))
+        fo_service.config.set_value("failover.target_url", "http://127.0.0.1:8765")
+        fo_cli = FailoverCLI(ui=fo_ui, service=fo_service)
+        with patch.object(fo_cli, "_resolve_token", return_value="tok-1234567890abcdef"), patch.object(
+            fo_service, "create_watch_engine"
+        ) as mock_fo_engine:
+            assert fo_cli.send_command() == 1
+            mock_fo_engine.assert_not_called()
+        assert "already running" in fo_ui.print_error.call_args[0][0]
+
+    # 3. Foreground task_lock_guard acquires/releases cleanly & preserves same-PID ephemeral lock
+    with task_lock_guard(("archive",), owner="foreground", base_dir=tmp_path) as (ok, conflict):
+        assert ok is True and conflict is None
+        holder = check_task_lock(paths, "archive", pid_alive_fn=lambda _p: True)
+        assert holder is not None and holder.owner == "foreground"
+        assert "foreground" in format_lock_conflict(holder)
+    assert check_task_lock(paths, "archive", pid_alive_fn=lambda _p: True) is None
+
+    # Same-PID re-entrancy (like `_run_ephemeral` -> `main()`) keeps `ephemeral` owner and lock intact
+    acquire_task_locks(paths, ("archive",), owner="ephemeral", pid_alive_fn=lambda _p: True)
+    try:
+        with task_lock_guard(("archive",), owner="foreground", base_dir=tmp_path, pid_alive_fn=lambda _p: True) as (ok, conflict):
+            assert ok is True and conflict is None
+        still_held = check_task_lock(paths, "archive", pid_alive_fn=lambda _p: True)
+        assert still_held is not None and still_held.owner == "ephemeral"
+    finally:
+        release_task_locks(paths, ("archive",))
