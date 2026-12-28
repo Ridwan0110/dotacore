@@ -334,7 +334,7 @@ Display the effective value and active source (env, config, or default).
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
-| `key` | choice (`api.provider`, `daemon.auto_accept_restore_focus`, `daemon.tasks`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.steam_id`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, daemon.auto_accept_restore_focus, daemon.tasks, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.steam_id, failover.target_url, failover.timeout_seconds) |
+| `key` | choice (`api.provider`, `archive.dir`, `archive.interval_hours`, `archive.no_parse`, `archive.profile_id`, `archive.scan_limit`, `daemon.auto_accept_restore_focus`, `daemon.tasks`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.steam_id`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, archive.dir, archive.interval_hours, archive.no_parse, archive.profile_id, archive.scan_limit, daemon.auto_accept_restore_focus, daemon.tasks, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.steam_id, failover.target_url, failover.timeout_seconds) |
 
 **options**
 
@@ -352,7 +352,7 @@ Save a setting in ~/.dotacore/config.yaml (or --config-path).
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
-| `key` | choice (`api.provider`, `daemon.auto_accept_restore_focus`, `daemon.tasks`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.steam_id`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, daemon.auto_accept_restore_focus, daemon.tasks, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.steam_id, failover.target_url, failover.timeout_seconds) |
+| `key` | choice (`api.provider`, `archive.dir`, `archive.interval_hours`, `archive.no_parse`, `archive.profile_id`, `archive.scan_limit`, `daemon.auto_accept_restore_focus`, `daemon.tasks`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.steam_id`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, archive.dir, archive.interval_hours, archive.no_parse, archive.profile_id, archive.scan_limit, daemon.auto_accept_restore_focus, daemon.tasks, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.steam_id, failover.target_url, failover.timeout_seconds) |
 | `value` | `VALUE` | — | Value to assign to the configuration key |
 
 **options**
@@ -370,7 +370,7 @@ Delete a key from ~/.dotacore/config.yaml without changing env vars.
 
 | Flags | Value | Default | Description |
 | --- | --- | --- | --- |
-| `key` | choice (`api.provider`, `daemon.auto_accept_restore_focus`, `daemon.tasks`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.steam_id`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, daemon.auto_accept_restore_focus, daemon.tasks, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.steam_id, failover.target_url, failover.timeout_seconds) |
+| `key` | choice (`api.provider`, `archive.dir`, `archive.interval_hours`, `archive.no_parse`, `archive.profile_id`, `archive.scan_limit`, `daemon.auto_accept_restore_focus`, `daemon.tasks`, `failover.bind_host`, `failover.interval_seconds`, `failover.launch_mode`, `failover.port`, `failover.ready_mode`, `failover.steam_id`, `failover.target_url`, `failover.timeout_seconds`) | — | Configuration key (api.provider, archive.dir, archive.interval_hours, archive.no_parse, archive.profile_id, archive.scan_limit, daemon.auto_accept_restore_focus, daemon.tasks, failover.bind_host, failover.interval_seconds, failover.launch_mode, failover.port, failover.ready_mode, failover.steam_id, failover.target_url, failover.timeout_seconds) |
 
 **options**
 
@@ -638,7 +638,7 @@ Launch the detached daemon worker running configured or specified tasks.
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
 | `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
-| `--tasks` | `LIST` | — | Comma-separated tasks to run (overrides daemon.tasks; choices: auto-accept, failover-send, failover-server) |
+| `--tasks` | `LIST` | — | Comma-separated tasks to run (overrides daemon.tasks; choices: auto-accept, failover-send, failover-server, archive) |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override |
 | `--dota-log-path` | `PATH` | — | Custom path to Dota 2 game/dota/console.log |
 | `--restore-focus` | flag | — | Restore previous window focus after auto-accept confirms a match |
@@ -669,7 +669,7 @@ Gracefully stop the daemon (if running) and start it again.
 | `-h`, `--help` | flag | — | show this help message and exit |
 | `--config-path` | `PATH` | — | Override path to the user config file (default: ~/.dotacore/config.yaml) |
 | `--vault-path` | `PATH` | — | Override path to the encrypted credentials vault (default: ~/.dotacore/credentials.enc.json) |
-| `--tasks` | `LIST` | — | Comma-separated tasks to run (overrides daemon.tasks; choices: auto-accept, failover-send, failover-server) |
+| `--tasks` | `LIST` | — | Comma-separated tasks to run (overrides daemon.tasks; choices: auto-accept, failover-send, failover-server, archive) |
 | `--dota-path` | `DIR` | — | Explicit Dota 2 installation directory override |
 | `--dota-log-path` | `PATH` | — | Custom path to Dota 2 game/dota/console.log |
 | `--restore-focus` | flag | — | Restore previous window focus after auto-accept confirms a match |

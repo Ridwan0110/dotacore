@@ -51,5 +51,11 @@ A basic overview summary
 
 Note: If you don't find a version from the commit messages, ask for it.
 
+### Style Rules:
+- Keep entries concise and short (one brief line per bullet).
+- Do not list command or flag aliases.
+- Avoid overly technical implementation details — write from a user's perspective.
+- Match the tone and formatting of recent entries in `CHANGELOG.md`.
+
 ### Step 5:
 Export the changelogs to `../../CHANGELOG.md` in the project root directory.
