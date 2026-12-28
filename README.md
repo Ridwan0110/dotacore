@@ -27,7 +27,7 @@ Ensure you have **Python 3.11+** installed.
 Install from a GitHub Release wheel (recommended):
 
 ```bash
-pip install https://github.com/Ridwan0110/dotacore/releases/download/v0.8.0/dotacore-0.8.0-py3-none-any.whl
+pip install https://github.com/Ridwan0110/dotacore/releases/download/v0.9.0/dotacore-0.9.0-py3-none-any.whl
 ```
 
 From a cloned repository:

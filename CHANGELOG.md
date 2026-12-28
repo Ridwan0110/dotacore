@@ -1,3 +1,26 @@
+## Version: v0.9.0
+
+Release v0.9.0 cleans up the CLI by grouping commands under `match`, `player`, and `dota auto-accept`, removes the `--watch` flag, and adds a background `daemon` with login autostart and task locking.
+
+## Added
+- `match`, `player`, and `dota auto-accept` subcommands (feature)
+- `daemon` subcommand with 6 commands for running background tasks without an open terminal (feature)
+- Login autostart via `daemon install` that always reads tasks from `config.yaml`, with warnings when config changes while running (feature)
+- `--daemon` flag on continuous commands to run a single command in its own background daemon (feature)
+- Per-task locks across primary daemons, ephemeral daemons, and foreground runs to prevent duplicate tasks (improvement)
+- `daemon.tasks` and `daemon.auto_accept_restore_focus` settings and corresponding environment variables (feature)
+- Tests covering the daemon, task locks, config drift warnings, and CLI changes (improvement)
+
+## Changed
+- Moved match lookup and replay download flags under `match`, player history flags under `player`, and auto-accept flags under `dota auto-accept` (improvement)
+- Continuous commands (`archive`, `dota auto-accept`, `failover`) now run continuously without requiring `--watch` (improvement)
+- Bumped version to `0.9.0` (misc)
+- Refreshed `README.md` and updated CLI, capability, variable, and Docker docs (misc)
+
+## Removed
+- `--watch` flag from CLI commands (improvement)
+- Unused top-level `--provider` and `--dota-path` flags (improvement)
+
 ## Version: v0.8.0
 
 Release v0.8.0 turns DotaCore into an installable Python package with a `dotacore` command, moves default caches and replays into `~/.dotacore/`, adds on-demand CLI examples with `--examples`, and introduces automated GitHub Release wheel builds.
