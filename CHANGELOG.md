@@ -1,3 +1,18 @@
+## Version: v0.9.1
+
+Release v0.9.1 adds `archive` configuration settings so replay archiving can run inside the background daemon or start directly with `dotacore archive`.
+
+## Added
+- `archive` task support in `daemon.tasks` for running replay archiving inside the primary daemon (feature)
+- `archive.profile_id`, `archive.interval_hours`, `archive.scan_limit`, `archive.dir`, and `archive.no_parse` settings with environment variable overrides (feature)
+- Support for starting `dotacore archive` using saved config defaults without passing flags (feature)
+- Tests covering `archive` daemon task support, config defaults, and drift warnings (improvement)
+
+## Changed
+- `archive.dir` now displays its real default path (`~/.dotacore/replays`) in `config list` and `config get` (improvement)
+- Bumped version to `0.9.1` (misc)
+- Updated CLI, variable, and changelog playbook docs (misc)
+
 ## Version: v0.9.0
 
 Release v0.9.0 cleans up the CLI by grouping commands under `match`, `player`, and `dota auto-accept`, removes the `--watch` flag, and adds a background `daemon` with login autostart and task locking.
